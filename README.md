@@ -2,7 +2,7 @@
 
 A fast, terminal-first YouTube client built with `bash`, `fzf`, `yt-dlp`, and `mpv`. Search for videos, playlists, or channels, browse subscription feeds, and stream content with inline thumbnail previews right inside your terminal.
 
-<img width="1024" height="1024" alt="keroro-watch" src="https://github.com/user-attachments/assets/5f503453-e7c8-488a-91c4-caa7a4ba24eb" />
+<img width="1536" height="1024" alt="Keroro_search" src="https://github.com/user-attachments/assets/b391ed16-e3b0-4140-8027-493f0ab603f5" />
 
 ## Features
 
