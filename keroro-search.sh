@@ -112,6 +112,18 @@ function copy_to_clipboard() {
     return 1
 }
 
+# handles (@name) don't work under /channel/ on yt, so format accordingly
+function get_channel_browser_url() {
+    local cid="$1"
+    if [[ "$cid" == "@"* ]]; then
+        echo "https://www.youtube.com/$cid"
+    elif [[ -n "$cid" && "$cid" != "null" ]]; then
+        echo "https://www.youtube.com/channel/$cid"
+    else
+        echo "https://www.youtube.com"
+    fi
+}
+
 function setup_cache_directories() {
     mkdir -p "$HOME/.cache/keroro-search/history"
     mkdir -p "$HOME/.cache/keroro-search/json"
@@ -292,7 +304,11 @@ function new_subscription ()
      mv "$notification_img" $HOME/.cache/keroro-search/subscriptions/jpg/"$SUB_URL.jpg";
      echo -e "${Red}NOTICE: ${Yellow}In order for this action to take effect in YouTube, you need to subscribe manually from a browser as well.\nDo you want to do it now? (Y/y)${normal}"|fold -w 75 -s;
      read -N 1 pr2;echo -e "\n";
-     if [[ $pr2 == Y ]] || [[ $pr2 == y ]];then $LINK_BROWSER "https://www.youtube.com/channel/"$SUB_URL&echo "Opened $LINK_BROWSER";fi;
+     if [[ $pr2 == Y ]] || [[ $pr2 == y ]];then
+        target_chan_url="$(get_channel_browser_url "$SUB_URL")"
+        $LINK_BROWSER "$target_chan_url" &
+        echo "Opened $LINK_BROWSER"
+     fi;
     fi;
    fi;
   fi;
@@ -345,9 +361,9 @@ function import_subscriptions()
   new_subs=subscriptions_$(date +%F).json;
   yt-dlp --cookies-from-browser $PREF_BROWSER --flat-playlist -j "https://www.youtube.com/feed/channels">$HOME/.cache/keroro-search/json/$new_subs;
   echo -e "${Green}Download Complete.${normal}";
-  jq '.id' $HOME/.cache/keroro-search/json/$new_subs|sed 's/"//g'>$HOME/.cache/keroro-search/search/channels/channel_ids.txt;
-  jq '.title' $HOME/.cache/keroro-search/json/$new_subs|sed 's/"//g'>$HOME/.cache/keroro-search/search/channels/channel_names.txt;
-  jq '.thumbnails[1].url' $HOME/.cache/keroro-search/json/$new_subs|sed 's/"//g'>$HOME/.cache/keroro-search/search/channels/image_urls.txt;
+  jq -r '.id // empty' $HOME/.cache/keroro-search/json/$new_subs > $HOME/.cache/keroro-search/search/channels/channel_ids.txt;
+  jq -r '.title // empty' $HOME/.cache/keroro-search/json/$new_subs > $HOME/.cache/keroro-search/search/channels/channel_names.txt;
+  jq -r '(.thumbnails[1].url // .thumbnails[0].url // .avatar // empty)' $HOME/.cache/keroro-search/json/$new_subs > $HOME/.cache/keroro-search/search/channels/image_urls.txt;
   cat /dev/null>$HOME/.cache/keroro-search/search/channels/thumbnails.txt;
   cp $HOME/.cache/keroro-search/subscriptions/subscriptions.txt $HOME/.cache/keroro-search/subscriptions/subscriptions-$(date +%F).bak.txt;
   cat /dev/null>$HOME/.cache/keroro-search/subscriptions/subscriptions.txt;
@@ -356,8 +372,14 @@ function import_subscriptions()
   do echo "$(sed -n "${i}p" $HOME/.cache/keroro-search/search/channels/channel_ids.txt) $(sed -n "${i}p" $HOME/.cache/keroro-search/search/channels/channel_names.txt)">>$HOME/.cache/keroro-search/subscriptions/subscriptions.txt;
    img_path="$HOME/.cache/keroro-search/subscriptions/jpg/$(sed -n "${i}p" $HOME/.cache/keroro-search/search/channels/channel_ids.txt).jpg";
    if [ ! -f  "$img_path" ];
-   then echo "url = \"https:$(sed -n "${i}p" $HOME/.cache/keroro-search/search/channels/image_urls.txt)\"">>$HOME/.cache/keroro-search/search/channels/thumbnails.txt;
-    echo "output = \"$img_path\"">>$HOME/.cache/keroro-search/search/channels/thumbnails.txt;
+   then
+    img_url="$(sed -n "${i}p" $HOME/.cache/keroro-search/search/channels/image_urls.txt)"
+    if [[ -n "$img_url" && "$img_url" != "null" ]]; then
+     if [[ "$img_url" == "//"* ]]; then img_url="https:$img_url"; fi
+     if [[ "$img_url" != "http"* ]]; then img_url="https:$img_url"; fi
+     echo "url = \"$img_url\"">>$HOME/.cache/keroro-search/search/channels/thumbnails.txt;
+     echo "output = \"$img_path\"">>$HOME/.cache/keroro-search/search/channels/thumbnails.txt;
+    fi
    fi;
    ((i++));
   done;
@@ -1302,21 +1324,32 @@ ACTION="$(echo -e "$menu_options"|eval "$PREF_SELECTOR"\"Select action \")";
    channel_feed;
   ;;
   *"Subscribe to channel"*) clear;
-   if [ -n "$(grep $channel_id $HOME/.cache/keroro-search/subscriptions/subscriptions.txt)" ];
-   then notify $NOTIFICATION_DURATION $HOME/.cache/keroro-search/subscriptions/jpg/$channel_id".jpg" "You are already subscribed to $channel_name ";
-   else C=${channel_name// /+};C=${C//\'/%27};
-    if [[ "$C" == "null" ]]; then notify $NOTIFICATION_DURATION "$SHARE_DIR"/keroro-search.png "❌ You cannot subscribe to this channel (null)";
-    else echo -e "${Gray}Downloading data of $channel_name${normal}${Green} channel...${normal}";
-     yt-dlp --cookies-from-browser $PREF_BROWSER --flat-playlist --playlist-start 1 --playlist-end 10 -j "https://www.youtube.com/results?search_query="$C"&sp=EgIQAg%253D%253D"|grep "$channel_id">$HOME/.cache/keroro-search/json/channel_search.json;
-     channel_thumbnail_url="$(jq '.thumbnails[1].url' $HOME/.cache/keroro-search/json/channel_search.json|sed 's/"//g')";
-     echo -e "${Gray}Dowloading thumbnail of $channel_name channel...${normal}";
-     curl -s -o $HOME/.cache/keroro-search/subscriptions/jpg/$channel_id".jpg" "https:""$channel_thumbnail_url" 2>/dev/null;
-     echo -e "${Gray}Done.${normal}";
-     echo "$channel_id"" ""$channel_name">>$HOME/.cache/keroro-search/subscriptions/subscriptions.txt;
+    if [[ -n "$channel_id" ]] && [[ -n "$(grep -F "$channel_id" "$HOME/.cache/keroro-search/subscriptions/subscriptions.txt")" ]];
+    then notify $NOTIFICATION_DURATION "$HOME/.cache/keroro-search/subscriptions/jpg/$channel_id.jpg" "You are already subscribed to $channel_name ";
+    else C=${channel_name// /+};C=${C//\'/%27};
+     if [[ -z "$channel_name" || "$channel_name" == "null" ]]; then notify $NOTIFICATION_DURATION "$SHARE_DIR"/keroro-search.png "❌ You cannot subscribe to this channel (null)";
+     else echo -e "${Gray}Downloading data of $channel_name${normal}${Green} channel...${normal}";
+      chan_fetch_url="$(get_channel_browser_url "$channel_id")"
+      if [[ "$chan_fetch_url" == "https://www.youtube.com" ]]; then
+          chan_fetch_url="https://www.youtube.com/results?search_query=$C&sp=EgIQAg%253D%253D"
+      fi
+      yt-dlp --cookies-from-browser "$PREF_BROWSER" --flat-playlist --playlist-start 1 --playlist-end 10 -j "$chan_fetch_url" > "$HOME/.cache/keroro-search/json/channel_search.json" 2>/dev/null;
+      channel_thumbnail_url="$(jq -r '.thumbnails[1].url // .thumbnails[0].url // empty' "$HOME/.cache/keroro-search/json/channel_search.json" | head -n 1)";
+      echo -e "${Gray}Downloading thumbnail of $channel_name channel...${normal}";
+      if [[ -n "$channel_thumbnail_url" ]]; then
+          if [[ "$channel_thumbnail_url" == "//"* ]]; then channel_thumbnail_url="https:$channel_thumbnail_url"; fi
+          curl -s -o "$HOME/.cache/keroro-search/subscriptions/jpg/$channel_id.jpg" "$channel_thumbnail_url" 2>/dev/null;
+      fi
+      echo -e "${Gray}Done.${normal}";
+      echo "$channel_id $channel_name" >> "$HOME/.cache/keroro-search/subscriptions/subscriptions.txt";
      notify $NOTIFICATION_DURATION $HOME/.cache/keroro-search/subscriptions/jpg/$channel_id".jpg" "You have subscribed to $channel_name ";
      echo -e "${Red}${bold}NOTICE: ${Yellow}${bold}In order for this action to take effect in YouTube, you need to subscribe manually from a browser as well.\nDo you want to do it now? (Y/y)${normal}"|fold -w 75 -s;
      read -N 1 sas;echo -e "\n";
-     if [[ $sas == Y ]] || [[ $sas == y ]];then $LINK_BROWSER "https://www.youtube.com/channel/"$channel_id&echo -e "${Gray}Opened $PREF_BROWSER${normal}";fi;
+      if [[ $sas == Y ]] || [[ $sas == y ]];then
+          target_chan_url="$(get_channel_browser_url "$channel_id")"
+          $LINK_BROWSER "$target_chan_url" &
+          echo -e "${Gray}Opened $PREF_BROWSER${normal}"
+      fi;
     fi;
    fi;
   ;;
@@ -1382,9 +1415,6 @@ do fzf_output=$(echo -e "${Yellow}${bold}┃ ╻ ┏━╸ ┏━┓ ┏━┓ �
     if [[ -n "$char" ]] && [[ -f "$img_path" ]]; then
         draw_preview 1 1 $FZF_PREVIEW_COLUMNS $hght "$img_path";
     fi;
-    # line separator and menu label
-    ll=1; echo -ne "\e[30m"; while [ $ll -le $FZF_PREVIEW_COLUMNS ];do echo -n -e "─";((ll++));done;echo -e "\e[m";
-    echo -e "\n$line" | fold -w $FZF_PREVIEW_COLUMNS -s;
 ' \
 --disabled \
 --reverse \
