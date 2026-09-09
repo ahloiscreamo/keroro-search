@@ -10,6 +10,7 @@ A fast, terminal-first YouTube client built with `bash`, `fzf`, `yt-dlp`, and `m
 - **Search Videos, Playlists & Channels**: Search YouTube for videos (with duration filters and sort options), playlists, or specific channels.
 - **Hardware-Friendly Playback**: Uses `mpv` and `yt-dlp` tuned for hardware acceleration (prefers VP9 and AVC/H.264 streams, avoiding CPU-heavy AV1 decoding).
 - **Stream Quality Control**: Select resolution limits (1080p, 720p, 480p, 360p, 144p) or audio-only mode.
+- **Send to FreeTube**: Open and send video links directly to FreeTube from the action menu.
 - **Channel & Feed Browsing**: Browse uploads from your favorite channels or local subscription feeds.
 - **Offline History & Favorites**: Local watch history, search history, and liked videos stored without needing a Google / YouTube API key.
 
@@ -19,16 +20,44 @@ You'll need the following installed:
 
 * **`bash`** (v4.2+)
 * **`fzf`**
-* **`yt-dlp`**
+* **`yt-dlp`** (nightly recommended)
 * **`mpv`**
 * **`jq`**
 * **`curl`**
+
+### yt-dlp Extraction Dependencies (Required)
+To bypass YouTube's bot detection, JS challenges, and stream throttling:
+* **`deno`**: Fast JavaScript runtime used by `yt-dlp` to execute YouTube player challenge scripts.
+* **`bgutil-ytdlp-pot-provider`**: Generates Proof-of-Origin (PO) tokens required by YouTube's GVS/web clients (`yay -S bgutil-ytdlp-pot-provider`).
+
+### FreeTube (Optional)
+* **`freetube`**: Required if using the "Send to FreeTube" action to launch videos in FreeTube.
 
 ### Image Preview Backend (Optional)
 To render thumbnails in your terminal, install one of these:
 * **`ueberzugpp`** (recommended for most terminal emulators)
 * **`kitty`** (if using Kitty terminal)
 * **`chafa`** (symbol/character preview fallback)
+
+## MPV Configuration (Fix for 403 Forbidden Errors)
+
+YouTube streams now enforce an `available_at` cooldown (~4–6 seconds in the future) before Google Video CDN unlocks playback. Built-in `mpv` hooks (≤v0.41.0) attempt to open streams immediately without waiting, causing immediate `HTTP error 403 Forbidden` failures on initial attempts.
+
+To resolve this:
+
+1. **Install the patched hook script**:
+   Copy `mpv/ytdl_hook.lua` to your mpv scripts directory (handled automatically by `./install.sh`):
+   ```bash
+   mkdir -p ~/.config/mpv/scripts
+   cp mpv/ytdl_hook.lua ~/.config/mpv/scripts/
+   ```
+
+2. **Add `no-ytdl` to `~/.config/mpv/mpv.conf`**:
+   Add this line to your `~/.config/mpv/mpv.conf` so `mpv` skips its outdated built-in hook and uses the updated script:
+   ```conf
+   # Disable built-in hook so mpv uses the updated ytdl_hook.lua in ~/.config/mpv/scripts
+   no-ytdl
+   ```
 
 ## Installation
 
@@ -46,6 +75,7 @@ To render thumbnails in your terminal, install one of these:
 
 What `install.sh` does:
 - Copies `keroro-search.sh` as `~/.local/bin/keroro-search`
+- Installs the patched `ytdl_hook.lua` into `~/.config/mpv/scripts/`
 - Installs UI thumbnail assets into `~/.local/share/keroro-search/png/` and `~/.local/share/keroro-search/menu/`
 - Creates default config at `~/.config/keroro-search/keroro-search.conf` if not already present
 
@@ -65,6 +95,13 @@ keroro-search
 - `l` – View liked videos
 - `m` – Miscellaneous menu (preferences, updates, cache management)
 - `q` – Quit
+
+### Video Actions
+When selecting any video from search results or feeds, the action menu lets you:
+- **Stream**: Play best quality, audio-only, or capped resolution (1080p, 720p, 480p, 360p, 144p).
+- **Send to FreeTube**: Launch the video immediately inside FreeTube.
+- **Browser & Clipboard**: Open directly in your preferred web browser or copy the URL to clipboard.
+- **Download**: Save the video locally with thumbnail and metadata.
 
 ## Configuration
 

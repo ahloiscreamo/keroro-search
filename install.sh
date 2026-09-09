@@ -29,6 +29,14 @@ if [ -d "$SCRIPT_DIR/menu" ]; then
     cp "$SCRIPT_DIR/menu/"*.png "$MENU_DIR/"
 fi
 
+# copy patched hook so mpv handles youtube available_at stream gating
+MPV_SCRIPTS_DIR="$HOME/.config/mpv/scripts"
+if [ -f "$SCRIPT_DIR/mpv/ytdl_hook.lua" ]; then
+    mkdir -p "$MPV_SCRIPTS_DIR"
+    cp "$SCRIPT_DIR/mpv/ytdl_hook.lua" "$MPV_SCRIPTS_DIR/"
+    echo "Installed patched ytdl_hook.lua to $MPV_SCRIPTS_DIR/"
+fi
+
 # Copy config if not already present
 if [ ! -f "$CONFIG_DIR/keroro-search.conf" ]; then
     cp "$SCRIPT_DIR/config/keroro-search.conf" "$CONFIG_DIR/keroro-search.conf"
@@ -39,3 +47,4 @@ fi
 
 echo "Installation complete!"
 echo "Make sure $BIN_DIR is in your PATH, then run 'keroro-search'."
+echo "Tip: remember to add 'no-ytdl' to ~/.config/mpv/mpv.conf so mpv uses the updated hook script."

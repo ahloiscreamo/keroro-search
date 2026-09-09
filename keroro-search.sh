@@ -103,6 +103,51 @@ function play_with_mpv () {
     fi
 }
 
+# Shared video/audio playback with visible errors on failure.
+# Usage: play_media "<format_arg or empty for default>" "<url>" [extra mpv args...]
+# Previously every call site silenced mpv (--msg-level=all=no, no stderr
+# capture) so a failing yt-dlp/POT-token extraction never showed *why* it
+# failed - it just said "Playback failed, retrying" with no evidence.
+# This keeps the retry behavior but logs stderr and prints the last error
+# if every attempt fails, so the real cause (cookie lock, POT token
+# failure, network, etc.) is visible instead of hidden.
+function play_media ()
+{
+ local format_arg="$1"; shift
+ local target_url="$1"; shift
+ local extra_args=("$@")
+
+ # pass format and browser cookies down to mpv's ytdl-hook
+ local base_opts="no-check-formats=,cookies-from-browser=$PREF_BROWSER"
+ local raw_opts="$base_opts"
+ [[ -n "$format_arg" ]] && raw_opts="format=$format_arg,$raw_opts"
+
+ local max_retries="${PLAYBACK_MAX_RETRIES:-5}"
+ local retry=0
+ local mpv_log
+ mpv_log="$(mktemp /tmp/keroro-search-mpv-XXXXXX.log)"
+
+ while [ $retry -lt $max_retries ]; do
+   mpv --no-terminal --msg-level=all=v --log-file="$mpv_log" --ytdl-raw-options="$raw_opts" "${extra_args[@]}" "$target_url" && { rm -f "$mpv_log"; return 0; }
+   retry=$((retry+1))
+   local sleep_time=2
+   # if youtube or cdn is being stubborn, chill a bit longer
+   if grep -qiE "403|forbidden" "$mpv_log" 2>/dev/null; then
+     sleep_time=4
+   fi
+   echo -e "${Yellow}Playback failed, retrying ($retry/$max_retries)...${normal}"
+   sleep "$sleep_time"
+ done
+
+ echo -e "${Red}Playback failed after $max_retries attempts. Relevant log lines:${normal}"
+ { grep -iE "error|failed|ytdl_hook|pot|token|403|forbidden|sign in|bot" "$mpv_log" | tail -n 30; } || tail -n 30 "$mpv_log"
+ cp "$mpv_log" "${mpv_log}.bak" 2>/dev/null
+ rm -f "$mpv_log"
+ echo -e "${Gray}(full log kept at ${mpv_log}.bak) Press any key to continue...${normal}"
+ read -N 1 -s
+ return 1
+}
+
 function copy_to_clipboard() {
     if [[ -n "$WAYLAND_DISPLAY" ]]; then
         command -v wl-copy >/dev/null && { echo "$1" | wl-copy; return 0; }
@@ -1107,6 +1152,8 @@ function load_comments()
 {
  if [[ $COMMENTS_TOGGLE == "yes" ]]
  then
+  # Give mpv a moment to grab cookies/start so both yt-dlp calls don't fight
+  sleep 1
   cols=$(tput cols)
   echo -e "${Gray}""Loading description & comments... Please wait."
   if [[ $COMMENTS_SORT != "old" ]]
@@ -1226,63 +1273,27 @@ function select_action ()
 ACTION="$(echo -e "$menu_options"|run_fzf "Select action ")";
  case $ACTION in
    *"Play Best Video"*) message_audio_video;load_comments&LOAD_COMMENTS_PID=$!;
-   retry=0
-   while [ $retry -lt 3 ]; do
-     mpv --no-terminal --msg-level=all=no --ytdl-raw-options=no-check-formats=,cookies-from-browser=$PREF_BROWSER "$play_now" && break
-     retry=$((retry+1))
-     echo -e "${Yellow}Playback failed, retrying ($retry/3)...${normal}"
-     sleep 2
-   done
+   play_media "" "$play_now"
    kill "$LOAD_COMMENTS_PID" 2>/dev/null;play_now="";TITLE="";
   ;;
   *"Play Best Audio"*) message_audio_video;load_comments&LOAD_COMMENTS_PID=$!;
-   retry=0
-   while [ $retry -lt 3 ]; do
-     mpv --no-terminal --ytdl-raw-options=format=ba,no-check-formats=,cookies-from-browser=$PREF_BROWSER "$play_now" && break
-     retry=$((retry+1))
-     echo -e "${Yellow}Playback failed, retrying ($retry/3)...${normal}"
-     sleep 2
-   done
+   play_media "ba" "$play_now"
    kill "$LOAD_COMMENTS_PID" 2>/dev/null;play_now="";TITLE="";
   ;;
   *"Play Video 720p"*) message_audio_video;load_comments&LOAD_COMMENTS_PID=$!;
-   retry=0
-   while [ $retry -lt 3 ]; do
-     mpv --no-terminal --msg-level=all=no --ytdl-raw-options=format="bv*[height<=?720][vcodec^=vp9]+ba/bv*[height<=?720][vcodec^=avc1]+ba/bv*[height<=?720][vcodec!=?av01]+ba/b[height<=?720]/best",no-check-formats=,cookies-from-browser=$PREF_BROWSER "$play_now" && break
-     retry=$((retry+1))
-     echo -e "${Yellow}Playback failed, retrying ($retry/3)...${normal}"
-     sleep 2
-   done
+   play_media 'bv*[height<=?720][vcodec^=vp9]+ba/bv*[height<=?720][vcodec^=avc1]+ba/bv*[height<=?720][vcodec!=?av01]+ba/b[height<=?720]/best' "$play_now"
    kill "$LOAD_COMMENTS_PID" 2>/dev/null;play_now="";TITLE="";
   ;;
   *"Play Video 480p"*) message_audio_video;load_comments&LOAD_COMMENTS_PID=$!;
-   retry=0
-   while [ $retry -lt 3 ]; do
-     mpv --no-terminal --msg-level=all=no --ytdl-raw-options=format="bv*[height<=?480][vcodec^=vp9]+ba/bv*[height<=?480][vcodec^=avc1]+ba/bv*[height<=?480][vcodec!=?av01]+ba/b[height<=?480]/best",no-check-formats=,cookies-from-browser=$PREF_BROWSER "$play_now" && break
-     retry=$((retry+1))
-     echo -e "${Yellow}Playback failed, retrying ($retry/3)...${normal}"
-     sleep 2
-   done
+   play_media 'bv*[height<=?480][vcodec^=vp9]+ba/bv*[height<=?480][vcodec^=avc1]+ba/bv*[height<=?480][vcodec!=?av01]+ba/b[height<=?480]/best' "$play_now"
    kill "$LOAD_COMMENTS_PID" 2>/dev/null;play_now="";TITLE="";
   ;;
   *"Play Video 360p"*) message_audio_video;load_comments&LOAD_COMMENTS_PID=$!;
-   retry=0
-   while [ $retry -lt 3 ]; do
-     mpv --no-terminal --msg-level=all=no --ytdl-raw-options=format="bv*[height<=?360][vcodec^=vp9]+ba/bv*[height<=?360][vcodec^=avc1]+ba/bv*[height<=?360][vcodec!=?av01]+ba/b[height<=?360]/best",no-check-formats=,cookies-from-browser=$PREF_BROWSER "$play_now" && break
-     retry=$((retry+1))
-     echo -e "${Yellow}Playback failed, retrying ($retry/3)...${normal}"
-     sleep 2
-   done
+   play_media 'bv*[height<=?360][vcodec^=vp9]+ba/bv*[height<=?360][vcodec^=avc1]+ba/bv*[height<=?360][vcodec!=?av01]+ba/b[height<=?360]/best' "$play_now"
    kill "$LOAD_COMMENTS_PID" 2>/dev/null;play_now="";TITLE="";
   ;;
   *"Play Video 144p"*) message_audio_video;load_comments&LOAD_COMMENTS_PID=$!;
-   retry=0
-   while [ $retry -lt 3 ]; do
-     mpv --no-terminal --msg-level=all=no --ytdl-raw-options=format="bv*[height<=?144][vcodec^=vp9]+ba/bv*[height<=?144][vcodec^=avc1]+ba/bv*[height<=?144][vcodec!=?av01]+ba/b[height<=?144]/best",no-check-formats=,cookies-from-browser=$PREF_BROWSER "$play_now" && break
-     retry=$((retry+1))
-     echo -e "${Yellow}Playback failed, retrying ($retry/3)...${normal}"
-     sleep 2
-   done
+   play_media 'bv*[height<=?144][vcodec^=vp9]+ba/bv*[height<=?144][vcodec^=avc1]+ba/bv*[height<=?144][vcodec!=?av01]+ba/b[height<=?144]/best' "$play_now"
    kill "$LOAD_COMMENTS_PID" 2>/dev/null;play_now="";TITLE="";
   ;;
   *"Download Video"*) clear;download_video;echo -e "\n${Green}Video Download complete.\n${normal}";
@@ -1340,26 +1351,14 @@ ACTION="$(echo -e "$menu_options"|run_fzf "Select action ")";
       local playlist_id=$(echo "$FEED" | sed 's/.*list=//;s/&.*//')
       local start_idx=$((i + ITEM0 - 2))
       message_audio_video;load_comments&LOAD_COMMENTS_PID=$!;
-      retry=0
-      while [ $retry -lt 3 ]; do
-         mpv --no-terminal --msg-level=all=no --ytdl-raw-options=no-check-formats=,cookies-from-browser=$PREF_BROWSER --playlist-start=$start_idx "https://www.youtube.com/playlist?list=$playlist_id" && break
-        retry=$((retry+1))
-        echo -e "${Yellow}Playback failed, retrying ($retry/3)...${normal}"
-        sleep 2
-      done
+      play_media "" "https://www.youtube.com/playlist?list=$playlist_id" "--playlist-start=$start_idx"
       kill "$LOAD_COMMENTS_PID" 2>/dev/null;play_now="";TITLE="";
   ;;
   *"Play Playlist Audio (from here)"*)
       local playlist_id=$(echo "$FEED" | sed 's/.*list=//;s/&.*//')
       local start_idx=$((i + ITEM0 - 2))
       message_audio_video;load_comments&LOAD_COMMENTS_PID=$!;
-      retry=0
-      while [ $retry -lt 3 ]; do
-         mpv --no-terminal --ytdl-raw-options=format=ba,no-check-formats=,cookies-from-browser=$PREF_BROWSER --playlist-start=$start_idx "https://www.youtube.com/playlist?list=$playlist_id" && break
-        retry=$((retry+1))
-        echo -e "${Yellow}Playback failed, retrying ($retry/3)...${normal}"
-        sleep 2
-      done
+      play_media "ba" "https://www.youtube.com/playlist?list=$playlist_id" "--playlist-start=$start_idx"
       kill "$LOAD_COMMENTS_PID" 2>/dev/null;play_now="";TITLE="";
   ;;
   *"Save Playlist to 'Your Playlists'"*)
