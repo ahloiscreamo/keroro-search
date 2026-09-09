@@ -7,6 +7,9 @@ if [ -z "$BASH_VERSION" ] || [[ "${BASH_VERSION%%[^0-9.]*}" < "$bash_version_min
     exit 1
 fi
 
+set -o pipefail
+shopt -s nullglob
+
 # Keep bash features in subshells like fzf
 SHELL="$(command -v bash)"
 
@@ -44,7 +47,7 @@ function notify() {
     [ "${NOTIFICATION_ENABLED:-yes}" == "no" ] && return 0;
 
     command -v notify-send >/dev/null && {
-        notify-send -t $1 -i "$2" "keroro-search" "$3"
+        notify-send -t "$1" -i "$2" "keroro-search" "$3"
         return 0
     }
     [ -n "$KITTY_PID" ] && [ $kitty_version -gt 35 ] && {
@@ -56,7 +59,7 @@ function notify() {
         return 0
     }
     command -v osascript >/dev/null && {
-        osascript -e "display notification \"$1\" with title \"keroro-search\""
+        osascript -e "display notification \"$3\" with title \"keroro-search\""
         return 0
     }
     return 1
@@ -163,6 +166,13 @@ function load_config() {
   fi
 
   if [[ $LIST_LENGTH -gt 99 ]];then LIST_LENGTH=99;fi;
+function run_fzf() {
+  local prompt="$1"
+  fzf --ansi --cycle --print-query --preview-window=0 --reverse \
+      --tiebreak=begin --border=rounded +m --info=hidden \
+      --header-first --prompt="$prompt"
+}
+
   PREF_SELECTOR="fzf --ansi --cycle --print-query --preview-window=0 --reverse --tiebreak=begin --border=rounded +m --info=hidden --header-first --prompt=";
  else
   notify 9000 "$SHARE_DIR"/keroro-search.png "Exiting keroro-search"
@@ -174,7 +184,7 @@ function load_config() {
 function select_duration_filter ()
 {
  local duration_prompt
- duration_prompt="$(echo -e "${Cyan}${ICON_NO_FILTER}${normal} Any Duration\n${Cyan}${ICON_DUR_S}${normal} Duration up to 4 mins\n${Cyan}${ICON_DUR_M}${normal} Duration between 4 and 20 mins\n${Cyan}${ICON_DUR_L}${normal} Duration longer than 20 mins\n${Red}${ICON_MAIN_MENU}${normal} Back to Main Menu"|eval "$PREF_SELECTOR""\"Step 1: Select Duration \"")";
+ duration_prompt="$(echo -e "${Cyan}${ICON_NO_FILTER}${normal} Any Duration\n${Cyan}${ICON_DUR_S}${normal} Duration up to 4 mins\n${Cyan}${ICON_DUR_M}${normal} Duration between 4 and 20 mins\n${Cyan}${ICON_DUR_L}${normal} Duration longer than 20 mins\n${Red}${ICON_MAIN_MENU}${normal} Back to Main Menu"| run_fzf "Step 1: Select Duration ")";
 
     if [[ -z "$duration_prompt" ]] || [[ "$duration_prompt" == *"Back to Main Menu"* ]]; then
         echo "back"
@@ -193,7 +203,7 @@ function select_duration_filter ()
 function select_sort_order ()
 {
     local sort_prompt
-    sort_prompt="$(echo -e "${Green}${ICON_SEARCH}${normal} Sort by Relevance\n${Green}${ICON_HISTORY}${normal} Sort by Upload Date\n${Green}${ICON_TRENDING}${normal} Sort by View Count\n${Green}${ICON_LIKED}${normal} Sort by Rating\n${Red}${ICON_MAIN_MENU}${normal} Back to Main Menu"|eval "$PREF_SELECTOR""\"Step 2: Select Sort Order \"")"
+    sort_prompt="$(echo -e "${Green}${ICON_SEARCH}${normal} Sort by Relevance\n${Green}${ICON_HISTORY}${normal} Sort by Upload Date\n${Green}${ICON_TRENDING}${normal} Sort by View Count\n${Green}${ICON_LIKED}${normal} Sort by Rating\n${Red}${ICON_MAIN_MENU}${normal} Back to Main Menu"| run_fzf "Step 2: Select Sort Order ")"
 
     if [[ -z "$sort_prompt" ]] || [[ "$sort_prompt" == *"Back to Main Menu"* ]]; then
         echo "back"
@@ -337,14 +347,14 @@ function channel_feed ()
 
 function like_video ()
 {
- LIKE="$(echo -e "${Cyan}${ICON_BACK}${Red} Back to Miscellaneous Menu${normal}\n$(tac $HOME/.cache/keroro-search/history/watch_history.txt|sed 's/^.*https:\/\/www\.youtube\.com/https:\/\/www\.youtube\.com/g'|cut -d' ' -f2-)"|eval "$PREF_SELECTOR""\"❤️ Select video to like \"")";
+ LIKE="$(echo -e "${Cyan}${ICON_BACK}${Red} Back to Miscellaneous Menu${normal}\n$(tac $HOME/.cache/keroro-search/history/watch_history.txt|sed 's/^.*https:\/\/www\.youtube\.com/https:\/\/www\.youtube\.com/g'|cut -d' ' -f2-)"| run_fzf "❤️ Select video to like ")";
  if [[ -z "$LIKE" ]] || [[ "$LIKE" == *"Back to Miscellaneous Menu"* ]];
   then return;
  else echo -e "❤️ Add\n${Yellow}"$LIKE"${normal}\nto Liked Videos?(Y/y))";
   read -N 1 alv;echo -e "\n";
   if [[ $alv == Y ]] || [[ $alv == y ]];
-  then if [[ -z "$(grep "$LIKE" $HOME/.cache/keroro-search/history/liked.txt)" ]];
-   then echo "$(grep "$LIKE" $HOME/.cache/keroro-search/history/watch_history.txt|head -1)" >> $HOME/.cache/keroro-search/history/liked.txt;
+  then if [[ -z "$(grep -F "$LIKE" $HOME/.cache/keroro-search/history/liked.txt)" ]];
+   then echo "$(grep -F "$LIKE" $HOME/.cache/keroro-search/history/watch_history.txt|head -1)" >> $HOME/.cache/keroro-search/history/liked.txt;
     notify $NOTIFICATION_DURATION "$SHARE_DIR"/keroro-search.png "❤️ Video added to Liked Videos.";
    else notify $NOTIFICATION_DURATION "$SHARE_DIR"/keroro-search.png "❤️ Video already added to Liked Videos.";
    fi;
@@ -502,10 +512,10 @@ function misc_menu ()
      db2=$key_press
    fi
   case $db2 in
-   "P") eval $PREF_EDITOR $HOME/.config/keroro-search/keroro-search.conf;load_config;if [[ $IMAGE_SUPPORT == "ueberzugpp" ]];then trap exit_upp  HUP INT QUIT TERM EXIT ERR ABRT ;clean_upp; fi;clear_image;
+   "P") "$PREF_EDITOR" $HOME/.config/keroro-search/keroro-search.conf;load_config;if [[ $IMAGE_SUPPORT == "ueberzugpp" ]];then trap exit_upp  HUP INT QUIT TERM EXIT ERR ABRT ;clean_upp; fi;clear_image;
    ;;
    "Y") clear;
-       update_choice=$(printf "Update with pip\nUpdate with yt-dlp -U\nCancel" | eval "$PREF_SELECTOR""\"Select update method: \"" | xargs)
+       update_choice=$(printf "Update with pip\nUpdate with yt-dlp -U\nCancel" | run_fzf "Select update method: " | xargs)
        if [[ "$update_choice" == "Update with pip" ]]; then
            echo "Updating with pip..."
            python3 -m pip install -U "yt-dlp[default]";
@@ -527,14 +537,14 @@ function misc_menu ()
       else new_subscription;
       fi;
      ;;
-     "u") clear;U="$(cat $HOME/.cache/keroro-search/subscriptions/subscriptions.txt|cut -d' ' -f2-|eval "$PREF_SELECTOR""\"❌ Unsubscribe from channel \"")";
+     "u") clear;U="$(cat $HOME/.cache/keroro-search/subscriptions/subscriptions.txt|cut -d' ' -f2-| run_fzf "❌ Unsubscribe from channel ")";
         if [[ -z "$U" ]]; then empty_query;
         else echo "$U";
         echo -e "${Red}${bold}Unsubscribe from this channel:\n"${Yellow}$U"${normal}\nProceed? (Y/y))";
          read -N 1 uc;echo -e "\n";
          if [[ $uc == Y ]] || [[ $uc == y ]];
          then notification_img=""$SHARE_DIR"/keroro-search.png";
-          sed -i "/$U/d" $HOME/.cache/keroro-search/subscriptions/subscriptions.txt;
+          grep -vF "$U" $HOME/.cache/keroro-search/subscriptions/subscriptions.txt > $HOME/.cache/keroro-search/subscriptions/subscriptions.tmp && mv $HOME/.cache/keroro-search/subscriptions/subscriptions.tmp $HOME/.cache/keroro-search/subscriptions/subscriptions.txt;
           echo -e "${Green}${bold}Unsubscribed from $U ]${normal}";
           notify $NOTIFICATION_DURATION "$notification_img" "You have unsubscribed from $U";
           echo -e "${Red}${bold}NOTICE: ${Yellow}${bold}In order for this action to take effect in YouTube, you need to unsubscribe manually from a browser as well.\nDo you want to do it now? (Y/y)${normal}"|fold -w 75 -s;
@@ -615,7 +625,7 @@ function misc_menu ()
    ;;
    "l") clear;like_video;
    ;;
-   "L") clear;UNLIKE="$(echo -e "${Cyan}${ICON_BACK}${Red} Back to Miscellaneous Menu${normal}\n$(tac $HOME/.cache/keroro-search/history/liked.txt|sed 's/^.*https:\/\/www\.youtube\.com/https:\/\/www\.youtube\.com/g'|cut -d' ' -f2-)"|eval "$PREF_SELECTOR""\"❌ Select video to unlike \"")";
+   "L") clear;UNLIKE="$(echo -e "${Cyan}${ICON_BACK}${Red} Back to Miscellaneous Menu${normal}\n$(tac $HOME/.cache/keroro-search/history/liked.txt|sed 's/^.*https:\/\/www\.youtube\.com/https:\/\/www\.youtube\.com/g'|cut -d' ' -f2-)"| run_fzf "❌ Select video to unlike ")";
       if [[ -z "$UNLIKE" ]] || [[ "$UNLIKE" == *"Back to Miscellaneous Menu"* ]]; then continue;
       else echo -e "${Red}${bold}Unlike video\n${Yellow}"$UNLIKE"?${normal}\n(Y/y))";
        read -N 1 uv;echo -e "\n";
@@ -901,7 +911,7 @@ function get_data ()
     days=$((diff / 86400))
     hours=$(((diff % 86400) / 3600))
     minutes=$(((diff % 3600) / 60))
-    d=$(date -d @$timestamp '+%Y-%m-%d')
+            d=$(date -d "@$timestamp" +%Y-%m-%d 2>/dev/null || date -r "$timestamp" +%Y-%m-%d 2>/dev/null)
     if [ $diff -lt 60 ]; then
       approximate_date="$minutes minute(s) ago"
     elif [ $diff -lt 3600 ]; then
@@ -1051,9 +1061,12 @@ function download_audio ()
 function print_comment()
 {
   echo -e "$1 ${Yellow}${COMMENT_AUTHORS[$2]//\"/} ${Gray}wrote ${COMMENT_TIME_TEXT[$2]//@#@#/ }: ${COMMENT_LIKE_COUNT[$2]//@#@#/ }"|sed 's/🖒 0//'
-  COMMENT_TEXT[$2]="${COMMENT_TEXT[$2]/\"/}" #get rid of first "
-  COMMENT_TEXT[$2]="${COMMENT_TEXT[$2]:0:-1}" #get rid of last "
-  COMMENT_TEXT[$2]="${COMMENT_TEXT[$2]//\\\"/\"}" #substitute all \" with "
+  
+  # Safer quote cleanup
+  COMMENT_TEXT[$2]="${COMMENT_TEXT[$2]#\"}"   # remove leading "  (safer than /\"/ )
+  COMMENT_TEXT[$2]="${COMMENT_TEXT[$2]%\"}"   # remove trailing " (handles empty strings)
+  COMMENT_TEXT[$2]="${COMMENT_TEXT[$2]//\\\"/\"}" # substitute all \" with "
+  
   echo -e "${Gray}> $3${COMMENT_TEXT[$2]//@#@#/ }"|fold -s -w $cols
 }
 
@@ -1208,21 +1221,69 @@ function select_action ()
     menu_options+="\n${Cyan}${ICON_REPEAT}${normal} Refresh Algorithm Feed Cache"
  fi
 
- menu_options+="\n${Magenta}${ICON_BROWSER}${normal} Open in browser\n${Magenta}${ICON_LINK}${normal} Copy link\n${Cyan}${ICON_BACK}${normal} Back\n${Cyan}${ICON_MAIN_MENU}${normal} Back to Main Menu"
+ menu_options+="\n${Magenta}${ICON_BROWSER}${normal} Open in browser\n${Magenta}${ICON_LINK}${normal} Copy link\n${Magenta}${ICON_LINK}${normal} Send to FreeTube\n${Cyan}${ICON_BACK}${normal} Back\n${Cyan}${ICON_MAIN_MENU}${normal} Back to Main Menu"
 
-ACTION="$(echo -e "$menu_options"|eval "$PREF_SELECTOR"\"Select action \")";
+ACTION="$(echo -e "$menu_options"|run_fzf "Select action ")";
  case $ACTION in
-   *"Play Best Video"*) message_audio_video;load_comments&mpv --msg-level=all=no "$play_now";play_now="";TITLE="";
+   *"Play Best Video"*) message_audio_video;load_comments&LOAD_COMMENTS_PID=$!;
+   retry=0
+   while [ $retry -lt 3 ]; do
+     mpv --no-terminal --msg-level=all=no --ytdl-raw-options=no-check-formats=,cookies-from-browser=$PREF_BROWSER "$play_now" && break
+     retry=$((retry+1))
+     echo -e "${Yellow}Playback failed, retrying ($retry/3)...${normal}"
+     sleep 2
+   done
+   kill "$LOAD_COMMENTS_PID" 2>/dev/null;play_now="";TITLE="";
   ;;
-  *"Play Best Audio"*) message_audio_video;load_comments&mpv --ytdl-raw-options=format=ba "$play_now";play_now="";TITLE="";
+  *"Play Best Audio"*) message_audio_video;load_comments&LOAD_COMMENTS_PID=$!;
+   retry=0
+   while [ $retry -lt 3 ]; do
+     mpv --no-terminal --ytdl-raw-options=format=ba,no-check-formats=,cookies-from-browser=$PREF_BROWSER "$play_now" && break
+     retry=$((retry+1))
+     echo -e "${Yellow}Playback failed, retrying ($retry/3)...${normal}"
+     sleep 2
+   done
+   kill "$LOAD_COMMENTS_PID" 2>/dev/null;play_now="";TITLE="";
   ;;
-  *"Play Video 720p"*) message_audio_video;load_comments&mpv --msg-level=all=no --ytdl-raw-options=format="bv*[height<=?720][vcodec^=vp9]+ba/bv*[height<=?720][vcodec^=avc1]+ba/bv*[height<=?720][vcodec!=?av01]+ba/b[height<=?720]/best" "$play_now";play_now="";TITLE="";
+  *"Play Video 720p"*) message_audio_video;load_comments&LOAD_COMMENTS_PID=$!;
+   retry=0
+   while [ $retry -lt 3 ]; do
+     mpv --no-terminal --msg-level=all=no --ytdl-raw-options=format="bv*[height<=?720][vcodec^=vp9]+ba/bv*[height<=?720][vcodec^=avc1]+ba/bv*[height<=?720][vcodec!=?av01]+ba/b[height<=?720]/best",no-check-formats=,cookies-from-browser=$PREF_BROWSER "$play_now" && break
+     retry=$((retry+1))
+     echo -e "${Yellow}Playback failed, retrying ($retry/3)...${normal}"
+     sleep 2
+   done
+   kill "$LOAD_COMMENTS_PID" 2>/dev/null;play_now="";TITLE="";
   ;;
-  *"Play Video 480p"*) message_audio_video;load_comments&mpv --msg-level=all=no --ytdl-raw-options=format="bv*[height<=?480][vcodec^=vp9]+ba/bv*[height<=?480][vcodec^=avc1]+ba/bv*[height<=?480][vcodec!=?av01]+ba/b[height<=?480]/best" "$play_now";play_now="";TITLE="";
+  *"Play Video 480p"*) message_audio_video;load_comments&LOAD_COMMENTS_PID=$!;
+   retry=0
+   while [ $retry -lt 3 ]; do
+     mpv --no-terminal --msg-level=all=no --ytdl-raw-options=format="bv*[height<=?480][vcodec^=vp9]+ba/bv*[height<=?480][vcodec^=avc1]+ba/bv*[height<=?480][vcodec!=?av01]+ba/b[height<=?480]/best",no-check-formats=,cookies-from-browser=$PREF_BROWSER "$play_now" && break
+     retry=$((retry+1))
+     echo -e "${Yellow}Playback failed, retrying ($retry/3)...${normal}"
+     sleep 2
+   done
+   kill "$LOAD_COMMENTS_PID" 2>/dev/null;play_now="";TITLE="";
   ;;
-  *"Play Video 360p"*) message_audio_video;load_comments&mpv --msg-level=all=no --ytdl-raw-options=format="bv*[height<=?360][vcodec^=vp9]+ba/bv*[height<=?360][vcodec^=avc1]+ba/bv*[height<=?360][vcodec!=?av01]+ba/b[height<=?360]/best" "$play_now";play_now="";TITLE="";
+  *"Play Video 360p"*) message_audio_video;load_comments&LOAD_COMMENTS_PID=$!;
+   retry=0
+   while [ $retry -lt 3 ]; do
+     mpv --no-terminal --msg-level=all=no --ytdl-raw-options=format="bv*[height<=?360][vcodec^=vp9]+ba/bv*[height<=?360][vcodec^=avc1]+ba/bv*[height<=?360][vcodec!=?av01]+ba/b[height<=?360]/best",no-check-formats=,cookies-from-browser=$PREF_BROWSER "$play_now" && break
+     retry=$((retry+1))
+     echo -e "${Yellow}Playback failed, retrying ($retry/3)...${normal}"
+     sleep 2
+   done
+   kill "$LOAD_COMMENTS_PID" 2>/dev/null;play_now="";TITLE="";
   ;;
-  *"Play Video 144p"*) message_audio_video;load_comments&mpv  --msg-level=all=no --ytdl-raw-options=format="bv*[height<=?144][vcodec^=vp9]+ba/bv*[height<=?144][vcodec^=avc1]+ba/bv*[height<=?144][vcodec!=?av01]+ba/b[height<=?144]/best" "$play_now";play_now="";TITLE="";
+  *"Play Video 144p"*) message_audio_video;load_comments&LOAD_COMMENTS_PID=$!;
+   retry=0
+   while [ $retry -lt 3 ]; do
+     mpv --no-terminal --msg-level=all=no --ytdl-raw-options=format="bv*[height<=?144][vcodec^=vp9]+ba/bv*[height<=?144][vcodec^=avc1]+ba/bv*[height<=?144][vcodec!=?av01]+ba/b[height<=?144]/best",no-check-formats=,cookies-from-browser=$PREF_BROWSER "$play_now" && break
+     retry=$((retry+1))
+     echo -e "${Yellow}Playback failed, retrying ($retry/3)...${normal}"
+     sleep 2
+   done
+   kill "$LOAD_COMMENTS_PID" 2>/dev/null;play_now="";TITLE="";
   ;;
   *"Download Video"*) clear;download_video;echo -e "\n${Green}Video Download complete.\n${normal}";
   ;;
@@ -1232,7 +1293,7 @@ ACTION="$(echo -e "$menu_options"|eval "$PREF_SELECTOR"\"Select action \")";
    if [[ -z "$(grep "$play_now" $HOME/.cache/keroro-search/history/liked.txt)" ]];
    then echo "$channel_id"" ""$channel_name"" ""$play_now"" ""$TITLE">>$HOME/.cache/keroro-search/history/liked.txt;
    notify $NOTIFICATION_DURATION "$SHARE_DIR"/keroro-search.png "❤️ Video added to Liked Videos.";
-   else notify $NOTIFICATION_DURATION "$SHARE_DIR"/keroro-search/png "❤️ Video already added to Liked Videos.";
+   else notify $NOTIFICATION_DURATION "$SHARE_DIR"/keroro-search.png "❤️ Video already added to Liked Videos.";
    fi;
   ;;
   *"Refresh Playlist Cache"*)
@@ -1277,15 +1338,29 @@ ACTION="$(echo -e "$menu_options"|eval "$PREF_SELECTOR"\"Select action \")";
       ;;
   *"Play Playlist (from here)"*)
       local playlist_id=$(echo "$FEED" | sed 's/.*list=//;s/&.*//')
-      # mpv is 0-indexed, we're 1-indexed
       local start_idx=$((i + ITEM0 - 2))
-      message_audio_video;load_comments&mpv --msg-level=all=no --playlist-start=$start_idx "https://www.youtube.com/playlist?list=$playlist_id";play_now="";TITLE="";
+      message_audio_video;load_comments&LOAD_COMMENTS_PID=$!;
+      retry=0
+      while [ $retry -lt 3 ]; do
+         mpv --no-terminal --msg-level=all=no --ytdl-raw-options=no-check-formats=,cookies-from-browser=$PREF_BROWSER --playlist-start=$start_idx "https://www.youtube.com/playlist?list=$playlist_id" && break
+        retry=$((retry+1))
+        echo -e "${Yellow}Playback failed, retrying ($retry/3)...${normal}"
+        sleep 2
+      done
+      kill "$LOAD_COMMENTS_PID" 2>/dev/null;play_now="";TITLE="";
   ;;
   *"Play Playlist Audio (from here)"*)
       local playlist_id=$(echo "$FEED" | sed 's/.*list=//;s/&.*//')
-      # same for audio, shift back by 1
       local start_idx=$((i + ITEM0 - 2))
-      message_audio_video;load_comments&mpv --ytdl-raw-options=format=ba --playlist-start=$start_idx "https://www.youtube.com/playlist?list=$playlist_id";play_now="";TITLE="";
+      message_audio_video;load_comments&LOAD_COMMENTS_PID=$!;
+      retry=0
+      while [ $retry -lt 3 ]; do
+         mpv --no-terminal --ytdl-raw-options=format=ba,no-check-formats=,cookies-from-browser=$PREF_BROWSER --playlist-start=$start_idx "https://www.youtube.com/playlist?list=$playlist_id" && break
+        retry=$((retry+1))
+        echo -e "${Yellow}Playback failed, retrying ($retry/3)...${normal}"
+        sleep 2
+      done
+      kill "$LOAD_COMMENTS_PID" 2>/dev/null;play_now="";TITLE="";
   ;;
   *"Save Playlist to 'Your Playlists'"*)
       local playlist_id=$(echo "$FEED" | sed 's/.*list=//;s/&.*//')
@@ -1355,6 +1430,8 @@ ACTION="$(echo -e "$menu_options"|eval "$PREF_SELECTOR"\"Select action \")";
   ;;
   *"Open in browser"*)clear;notify $NOTIFICATION_DURATION "$SHARE_DIR"/keroro-search.png "🌐 Opening video in browser..."& $LINK_BROWSER "$play_now";
   ;;
+  *"Send to FreeTube"*) clear; freetube "$play_now" >/dev/null 2>&1 & disown; notify $NOTIFICATION_DURATION "$SHARE_DIR"/keroro-search.png "📺 Sent to FreeTube.";
+  ;;
   *"Copy link"*) clear; copy_to_clipboard "$play_now" && notify $NOTIFICATION_DURATION "$SHARE_DIR"/keroro-search.png "🔗 Link copied to clipboard.";
   ;;
   *"Back"*) clear; # No action needed, just return to select_video
@@ -1363,11 +1440,10 @@ ACTION="$(echo -e "$menu_options"|eval "$PREF_SELECTOR"\"Select action \")";
   ;;
    "") clear; # User pressed ESC, go back to video list
    ;;
-  *)echo -e "\n😕${Yellow}${bold}$db${normal} ${Green}is an invalid key, please try again.\n"; sleep $TERMINAL_MESSAGE_DURATION;clear;
+  *)echo -e "\n😕${Yellow}${bold}$ACTION${normal} ${Green}is an invalid key, please try again.\n"; sleep $TERMINAL_MESSAGE_DURATION;clear;
   ;;
  esac
  ACTION="";
- kill "$(jobs -l|grep 'load_comments'|awk '{print $2}')">/dev/null 2>&1;
  sleep .5
 }
 
@@ -1379,11 +1455,15 @@ function empty_query ()
 }
 ###############################################################################
 SHARE_DIR=$HOME/.local/share/keroro-search/png
-keroro_search_pid=$(ps -e|grep keroro-search.sh|tail -2|head -1|awk '{print $1}')
-kitty_version=$(kitty -v|awk '{print $2}'|sed 's/0.//;s/\..*//')
+keroro_search_pid=$$
+if command -v kitty >/dev/null 2>&1; then
+    kitty_version=$(kitty -v|awk '{print $2}'|sed 's/0.//;s/\..*//')
+else
+    kitty_version=0
+fi
 export -f draw_preview draw_uber clear_image start_ueberzug finalise clean_upp draw_upp
 load_config
-export IMAGE_SUPPORT UEBERZUG_FIFO_KERORO_SEARCH SOCKET Green Yellow Red Magenta Cyan bold normal $FZF_PREVIEW_COLUMNS $FZF_PREVIEW_LINES SHARE_DIR kitty_version
+export IMAGE_SUPPORT UEBERZUG_FIFO_KERORO_SEARCH SOCKET Green Yellow Red Magenta Cyan bold normal SHARE_DIR kitty_version
 #trap exit_upp HUP INT QUIT TERM EXIT ERR ABRT
 db=""
 if [[ $IMAGE_SUPPORT == "ueberzugpp" ]];then trap exit_upp  HUP INT QUIT TERM EXIT ERR ABRT ;clean_upp; fi
@@ -1678,7 +1758,7 @@ do fzf_output=$(echo -e "${Yellow}${bold}┃ ╻ ┏━╸ ┏━┓ ┏━┓ �
       P=${P// /+};
       
       # Prompt user to select between Video, Playlist, or Channel search
-      search_type_prompt="$(echo -e "${Cyan}${ICON_SELECT_VIDEO}${normal} Search for Videos\n${Cyan}${ICON_PLAYLIST}${normal} Search for Playlists\n${Cyan}${ICON_CHANNEL}${normal} Search for Channels\n${Red}${ICON_MAIN_MENU}${normal} Back to Main Menu"|eval "$PREF_SELECTOR""\"Select Search Type \"")"
+      search_type_prompt="$(echo -e "${Cyan}${ICON_SELECT_VIDEO}${normal} Search for Videos\n${Cyan}${ICON_PLAYLIST}${normal} Search for Playlists\n${Cyan}${ICON_CHANNEL}${normal} Search for Channels\n${Red}${ICON_MAIN_MENU}${normal} Back to Main Menu"| run_fzf "Select Search Type ")"
 
       if [[ -z "$search_type_prompt" ]] || [[ "$search_type_prompt" == *"Back to Main Menu"* ]]; then
           clear
@@ -1997,7 +2077,7 @@ if [[ "$search_type_prompt" == *"Search for Playlists"* ]]; then
      clear; # Clean up screen before showing main menu again
   ;;
   "h") clear;
-     TITLE="$(echo -e "${Cyan}${ICON_BACK}${Red} Back to Main Menu${normal}\n$(tac $HOME/.cache/keroro-search/history/watch_history.txt|sed 's/^.*https:\/\/www\.youtube\.com/https:\/\/www\.youtube\.com/g'|cut -d' ' -f2-)"|eval "$PREF_SELECTOR""\"$ICON_HISTORY Select previous video \"" || true)";
+     TITLE="$(echo -e "${Cyan}${ICON_BACK}${Red} Back to Main Menu${normal}\n$(tac $HOME/.cache/keroro-search/history/watch_history.txt|sed 's/^.*https:\/\/www\.youtube\.com/https:\/\/www\.youtube\.com/g'|cut -d' ' -f2-)"| run_fzf "$ICON_HISTORY Select previous video " || true)";
      if [[ "$TITLE" == *"${ICON_BACK} Back to Main Menu"* ]]||[[ -z "$TITLE" ]];
      then empty_query;
      else  HISTORY_TITLE="$(echo "$TITLE"|sed 's/[][}{*\]//g')";
@@ -2010,7 +2090,7 @@ if [[ "$search_type_prompt" == *"Search for Playlists"* ]]; then
      clear;
   ;;
   "j") clear;
-     P="$(echo -e "${Cyan}${ICON_BACK}${Red} Back to Main Menu${normal}\n$(tac $HOME/.cache/keroro-search/history/search_history.txt|sed 's/+/ /g;s/\//')"|eval "$PREF_SELECTOR""\"$ICON_SEARCH_HISTORY Select key word/phrase \"" || true)";
+     P="$(echo -e "${Cyan}${ICON_BACK}${Red} Back to Main Menu${normal}\n$(tac $HOME/.cache/keroro-search/history/search_history.txt|sed 's/+/ /g;s/\//')"| run_fzf "$ICON_SEARCH_HISTORY Select key word/phrase " || true)";
      if [[ "$P" == *"${ICON_BACK} Back to Main Menu"*  ]]||[[ -z "$P" ]];
      then empty_query;
      else P=${P// /+};
@@ -2034,13 +2114,13 @@ if [[ "$search_type_prompt" == *"Search for Playlists"* ]]; then
      clear;
   ;;
   "l") clear;
-     TITLE="$(echo -e "${Cyan}${ICON_BACK}${Red} Back to Main Menu${normal}\n$(tac $HOME/.cache/keroro-search/history/liked.txt|sed 's/^.*https:\/\/www\.youtube\.com/https:\/\/www\.youtube\.com/g'|cut -d' ' -f2-)"|eval "$PREF_SELECTOR""\"❤️ Select liked video \"" || true)";
+     TITLE="$(echo -e "${Cyan}${ICON_BACK}${Red} Back to Main Menu${normal}\n$(tac $HOME/.cache/keroro-search/history/liked.txt|sed 's/^.*https:\/\/www\.youtube\.com/https:\/\/www\.youtube\.com/g'|cut -d' ' -f2-)"| run_fzf "❤️ Select liked video " || true)";
      if [[ "$TITLE" == *"${ICON_BACK} Back to Main Menu"* ]]||[[ -z "$TITLE" ]];
      then empty_query;
      else TITLE=${TITLE//\*/\\*};
-     channel_id="$(grep "$TITLE" $HOME/.cache/keroro-search/history/liked.txt|head -1|awk '{print $1}')";
-     channel_name="$(grep "$TITLE" $HOME/.cache/keroro-search/history/liked.txt|head -1|sed 's/https:\/\/www\.youtube\.com.*$//'|cut -d' ' -f2-)";
-     play_now="$(grep "$TITLE" $HOME/.cache/keroro-search/history/liked.txt|head -1|sed 's/^.*https:\/\/www\.youtube\.com/https:\/\/www\.youtube\.com/g'|awk '{print $1}')";
+     channel_id="$(grep -F "$TITLE" $HOME/.cache/keroro-search/history/liked.txt|head -1|awk '{print $1}')";
+     channel_name="$(grep -F "$TITLE" $HOME/.cache/keroro-search/history/liked.txt|head -1|sed 's/https:\/\/www\.youtube\.com.*$//'|cut -d' ' -f2-)";
+     play_now="$(grep -F "$TITLE" $HOME/.cache/keroro-search/history/liked.txt|head -1|sed 's/^.*https:\/\/www\.youtube\.com/https:\/\/www\.youtube\.com/g'|awk '{print $1}')";
       notification_img="$HOME/.cache/keroro-search/jpg/img-"${play_now##*=}".jpg";
       select_action;
      fi;
@@ -2054,4 +2134,3 @@ if [[ "$search_type_prompt" == *"Search for Playlists"* ]]; then
   ;;
  esac
 done
-
