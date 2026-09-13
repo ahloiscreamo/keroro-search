@@ -4,6 +4,10 @@ A fast, terminal-first YouTube client built with `bash`, `fzf`, `yt-dlp`, and `m
 
 <img width="1536" height="1024" alt="Keroro_search" src="https://github.com/user-attachments/assets/b391ed16-e3b0-4140-8027-493f0ab603f5" />
 
+<img width="1920" height="1080" alt="Screenshot from 2026-09-13 16-38-20" src="https://github.com/user-attachments/assets/fe8d5825-fc42-40e1-a288-14c972dc1aa4" />
+<img width="1920" height="1080" alt="Screenshot from 2026-09-13 16-39-08" src="https://github.com/user-attachments/assets/ac9b9a6e-6eaf-4a9c-a064-2ed1f4b6cee3" />
+<img width="1920" height="1080" alt="Screenshot from 2026-09-13 16-39-25" src="https://github.com/user-attachments/assets/a141e26f-e643-4801-8338-9251f6a94d9e" />
+
 ## Features
 
 - **Terminal Thumbnail Previews**: Live image previews using `ueberzugpp`, `kitty` icat, `ueberzug`, or `chafa`.
