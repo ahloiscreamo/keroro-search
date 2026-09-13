@@ -557,7 +557,7 @@ function misc_menu ()
      db2=$key_press
    fi
   case $db2 in
-   "P") "$PREF_EDITOR" $HOME/.config/keroro-search/keroro-search.conf;load_config;if [[ $IMAGE_SUPPORT == "ueberzugpp" ]];then trap exit_upp  HUP INT QUIT TERM EXIT ERR ABRT ;clean_upp; fi;clear_image;
+   "P") "$PREF_EDITOR" $HOME/.config/keroro-search/keroro-search.conf;load_config;if [[ $IMAGE_SUPPORT == "ueberzugpp" ]];then trap exit_upp  HUP INT QUIT TERM EXIT ABRT ;clean_upp; fi;clear_image;
    ;;
    "Y") clear;
        update_choice=$(printf "Update with pip\nUpdate with yt-dlp -U\nCancel" | run_fzf "Select update method: " | xargs)
@@ -1152,13 +1152,25 @@ function load_comments()
 {
  if [[ $COMMENTS_TOGGLE == "yes" ]]
  then
-  # Give mpv a moment to grab cookies/start so both yt-dlp calls don't fight
-  sleep 1
   cols=$(tput cols)
   echo -e "${Gray}""Loading description & comments... Please wait."
+  local info_json="$HOME/.cache/keroro-search/comments/comments.info.json"
+  rm -f "$info_json"
+
+  local comments_sort_arg="$COMMENTS_SORT"
+  [[ $COMMENTS_SORT == "old" ]] && comments_sort_arg="new"
+  local max_comments_arg="$COMMENTS_MAX"
+  [[ $COMMENTS_SORT == "old" ]] && max_comments_arg="all"
+
+  local try=0
+  while [ $try -lt 2 ] && [ ! -f "$info_json" ]; do
+   [ $try -gt 0 ] && sleep 1.5
+   yt-dlp -q --write-comments --no-download --extractor-args "youtube:max_comments=$max_comments_arg,all,$COMMENT_REPLIES_MAX;comment_sort=$comments_sort_arg" --write-info-json "$play_now" -o $HOME/.cache/keroro-search/comments/comments>/dev/null 2>&1;
+   ((try++))
+  done
+
   if [[ $COMMENTS_SORT != "old" ]]
   then
-   yt-dlp -q --write-comments --no-download --extractor-args "youtube:max_comments=$COMMENTS_MAX,all,$COMMENT_REPLIES_MAX;comment_sort=$COMMENTS_SORT" --write-info-json "$play_now" -o $HOME/.cache/keroro-search/comments/comments>/dev/null 2>&1;
    get_comment_arrays
    com_line=0
    com_count="$(jq '.comment_count' $HOME/.cache/keroro-search/comments/comments.info.json)"
@@ -1188,7 +1200,6 @@ function load_comments()
     print_pinned_comment
    fi
   else
-   yt-dlp -q --write-comments --no-download --extractor-args "youtube:max_comments=all,all,$COMMENT_REPLIES_MAX;comment_sort=new" --write-info-json "$play_now" -o $HOME/.cache/keroro-search/comments/comments>/dev/null 2>&1;
    com_count="$(jq '.comment_count' $HOME/.cache/keroro-search/comments/comments.info.json)"
    get_comment_arrays
    draw_line "${Gray}";  draw_line "${Gray}"
@@ -1463,9 +1474,8 @@ fi
 export -f draw_preview draw_uber clear_image start_ueberzug finalise clean_upp draw_upp
 load_config
 export IMAGE_SUPPORT UEBERZUG_FIFO_KERORO_SEARCH SOCKET Green Yellow Red Magenta Cyan bold normal SHARE_DIR kitty_version
-#trap exit_upp HUP INT QUIT TERM EXIT ERR ABRT
 db=""
-if [[ $IMAGE_SUPPORT == "ueberzugpp" ]];then trap exit_upp  HUP INT QUIT TERM EXIT ERR ABRT ;clean_upp; fi
+if [[ $IMAGE_SUPPORT == "ueberzugpp" ]];then trap exit_upp  HUP INT QUIT TERM EXIT ABRT ;clean_upp; fi
 clear_image
 while [ "$db" != "q" ]
 do fzf_output=$(echo -e "${Yellow}${bold}┃ ╻ ┏━╸ ┏━┓ ┏━┓ ┏━┓ ┏━┓     ┏━╸ ┏━╸ ┏━┓ ┏━┓ ┏━╸ ╻ ╻${normal}\n${Yellow}${bold}┣━┛ ┣━╸ ┣━┛ ┃ ┃ ┣━┛ ┃ ┃ ╺━╸ ┗━┓ ┣━╸ ┣━┫ ┣━┛ ┃   ┣━┫${normal}\n${Yellow}${bold}┃ ╹ ┗━╸ ╹ ╹ ┗━┛ ╹ ╹ ┗━┛     ╺━┛ ┗━╸ ╹ ╹ ╹ ╹ ┗━╸ ╹ ╹${normal} \n ${Red}${ICON_FEED}${normal}  ${Yellow}${bold}f${normal} ${Red}to browse Subscriptions Feed${normal}\n ${Red}${ICON_ALGORITHM}${normal}  ${Yellow}${bold}y${normal} ${Red}to browse YT Algorithm Feed${normal}\n ${Red}${ICON_PLAYLIST}${normal}  ${Yellow}${bold}t${normal} ${Red}to browse Your Playlists${normal}\n ${Green}${ICON_SEARCH}${normal}  ${Yellow}${bold}s${normal} ${Green}to Search for a key word/phrase${normal}\n ${Green}${ICON_REPEAT}${normal}  ${Yellow}${bold}r${normal} ${Green}to Repeat previous action${normal}\n ${Green}${ICON_CHANNEL}${normal}  ${Yellow}${bold}c${normal} ${Green}to select a Channel Feed${normal}\n ${Magenta}${ICON_LIKED}${normal}  ${Yellow}${bold}l${normal} ${Magenta}to browse your Liked Videos${normal}\n ${Magenta}${ICON_HISTORY}${normal}  ${Yellow}${bold}h${normal} ${Magenta}to browse your Watch History${normal}\n ${Magenta}${ICON_SEARCH_HISTORY}${normal}  ${Yellow}${bold}j${normal} ${Magenta}to browse your Search History${normal}\n ${Cyan}${ICON_MISC}${normal}  ${Yellow}${bold}m${normal} ${Cyan}for Miscellaneous Menu${normal}\n ${Cyan}${ICON_QUIT}${normal}  ${Yellow}${bold}q${normal} ${Cyan}to Quit${normal}"|fzf \
@@ -1749,7 +1759,7 @@ do fzf_output=$(echo -e "${Yellow}${bold}┃ ╻ ┏━╸ ┏━┓ ┏━┓ �
      else
       P_for_history=${P// /+}
       if [ -f "$HOME/.cache/keroro-search/history/search_history.txt" ]; then
-        grep -Fxv "${P_for_history}" "$HOME/.cache/keroro-search/history/search_history.txt" > "$HOME/.cache/keroro-search/history/search_history.tmp"
+        grep -Fxv "${P_for_history}" "$HOME/.cache/keroro-search/history/search_history.txt" > "$HOME/.cache/keroro-search/history/search_history.tmp" || true
         mv "$HOME/.cache/keroro-search/history/search_history.tmp" "$HOME/.cache/keroro-search/history/search_history.txt"
       fi
       echo "$P_for_history" >> "$HOME/.cache/keroro-search/history/search_history.txt"
