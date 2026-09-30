@@ -198,6 +198,7 @@ function load_config() {
 
  if [[ -e "$HOME/.config/keroro-search/keroro-search.conf" ]]
  then
+  BANNED_KEYWORDS=()
   source "$HOME/.config/keroro-search/keroro-search.conf"
   load_colors
 
@@ -918,20 +919,42 @@ function get_data ()
  #fix json problem first seen Apr 12 2023, where each item in the json file takes two lines, not one. While and until this stands, this one-liner corrects the issue. Also LIST_LENGTH=$(($LIST_LENGTH * 2 )) in get_feed_json function, exactly because of this issue
  #if [ $db == "f" ]||[ $db == "t" ];then even=2;while [ $even -le $(cat $HOME/.cache/keroro-search/json/video_search.json|wc -l) ];do echo "$(head -$even $HOME/.cache/keroro-search/json/video_search.json|tail +$even)">>$HOME/.cache/keroro-search/json/video_search_temp.json;even=$(($even +2));done;mv $HOME/.cache/keroro-search/json/video_search_temp.json $HOME/.cache/keroro-search/json/video_search.json;fi;
 
- jq '.id' $HOME/.cache/keroro-search/json/video_search.json|sed 's/\\"/⁆/g;s/"//g;s/⁆/"/g'>$HOME/.cache/keroro-search/search/video/ids.txt;
- jq '.title' $HOME/.cache/keroro-search/json/video_search.json|sed 's/\\"/⁆/g;s/"//g;s/⁆/"/g'>$HOME/.cache/keroro-search/search/video/titles.txt;
- jq '.duration_string' $HOME/.cache/keroro-search/json/video_search.json|sed 's/\\"/⁆/g;s/"//g;s/⁆/"/g'>$HOME/.cache/keroro-search/search/video/lengths.txt;
- jq '.url // .webpage_url' $HOME/.cache/keroro-search/json/video_search.json|sed 's/\\"/⁆/g;s/"//g;s/⁆/"/g'>$HOME/.cache/keroro-search/search/video/urls.txt;
- jq '.timestamp' $HOME/.cache/keroro-search/json/video_search.json>$HOME/.cache/keroro-search/search/video/timestamps.txt;
- jq '.description' $HOME/.cache/keroro-search/json/video_search.json>$HOME/.cache/keroro-search/search/video/descriptions.txt;
- jq '.view_count' $HOME/.cache/keroro-search/json/video_search.json|sed 's/\\"/⁆/g;s/"//g;s/⁆/"/g'>$HOME/.cache/keroro-search/search/video/views.txt;
- jq '.channel_id // .uploader_id' $HOME/.cache/keroro-search/json/video_search.json|sed 's/\\"/⁆/g;s/"//g;s/⁆/"/g'>$HOME/.cache/keroro-search/search/video/channel_ids.txt;
- jq '.channel // .uploader' $HOME/.cache/keroro-search/json/video_search.json|sed 's/\\"/⁆/g;s/"//g;s/⁆/"/g'>$HOME/.cache/keroro-search/search/video/channel_names.txt;
- jq '([.thumbnails[] | select(.height != null)] | (map(select(.height >= 360 and .height <= 480)) | sort_by(.height) | last.url) // last.url // .[0].url)' $HOME/.cache/keroro-search/json/video_search.json | sed 's/\\"/⁆/g;s/"//g;s/⁆/"/g' > $HOME/.cache/keroro-search/search/video/image_urls.txt;
- jq '.live_status' $HOME/.cache/keroro-search/json/video_search.json>$HOME/.cache/keroro-search/search/video/live_status.txt;
+ local filtered_results banned_json raw_count visible_count
+ filtered_results=$(mktemp /tmp/keroro-search-results-XXXXXX.json) || return 1
+ banned_json=$(jq -cn --args '$ARGS.positional | map(select(length > 0) | ascii_downcase)' "${BANNED_KEYWORDS[@]}")
+ raw_count=$(jq -s 'length' "$HOME/.cache/keroro-search/json/video_search.json")
+ # Keep the cache as-is, so changing the ban list doesn't need a fresh download.
+ if ! jq -s --argjson banned "$banned_json" --argjson start "$ITEM0" '
+   to_entries[]
+   | .key as $row
+   | .value
+   | ((.title // "") | ascii_downcase) as $title
+   | select(all($banned[]; . as $word | $title | contains($word) | not))
+   | . + {keroro_original_position: ($start + $row)}
+ ' "$HOME/.cache/keroro-search/json/video_search.json" > "$filtered_results"; then
+   rm -f "$filtered_results"
+   return 1
+ fi
+ visible_count=$(jq -s 'length' "$filtered_results")
+ if (( raw_count > visible_count )); then
+   echo -e "${Gray}Hidden $((raw_count - visible_count)) videos matching banned keywords.${normal}"
+ fi
+ jq -r '.keroro_original_position' "$filtered_results" > "$HOME/.cache/keroro-search/search/video/positions.txt"
+
+ jq '.id' $filtered_results|sed 's/\\"/⁆/g;s/"//g;s/⁆/"/g'>$HOME/.cache/keroro-search/search/video/ids.txt;
+ jq '.title' $filtered_results|sed 's/\\"/⁆/g;s/"//g;s/⁆/"/g'>$HOME/.cache/keroro-search/search/video/titles.txt;
+ jq '.duration_string' $filtered_results|sed 's/\\"/⁆/g;s/"//g;s/⁆/"/g'>$HOME/.cache/keroro-search/search/video/lengths.txt;
+ jq '.url // .webpage_url' $filtered_results|sed 's/\\"/⁆/g;s/"//g;s/⁆/"/g'>$HOME/.cache/keroro-search/search/video/urls.txt;
+ jq '.timestamp' $filtered_results>$HOME/.cache/keroro-search/search/video/timestamps.txt;
+ jq '.description' $filtered_results>$HOME/.cache/keroro-search/search/video/descriptions.txt;
+ jq '.view_count' $filtered_results|sed 's/\\"/⁆/g;s/"//g;s/⁆/"/g'>$HOME/.cache/keroro-search/search/video/views.txt;
+ jq '.channel_id // .uploader_id' $filtered_results|sed 's/\\"/⁆/g;s/"//g;s/⁆/"/g'>$HOME/.cache/keroro-search/search/video/channel_ids.txt;
+ jq '.channel // .uploader' $filtered_results|sed 's/\\"/⁆/g;s/"//g;s/⁆/"/g'>$HOME/.cache/keroro-search/search/video/channel_names.txt;
+ jq '([.thumbnails[] | select(.height != null)] | (map(select(.height >= 360 and .height <= 480)) | sort_by(.height) | last.url) // last.url // .[0].url)' $filtered_results | sed 's/\\"/⁆/g;s/"//g;s/⁆/"/g' > $HOME/.cache/keroro-search/search/video/image_urls.txt;
+ jq '.live_status' $filtered_results>$HOME/.cache/keroro-search/search/video/live_status.txt;
  if [[ $db == "c" ]];
- then jq '.playlist_uploader' $HOME/.cache/keroro-search/json/video_search.json|sed 's/"//g'>$HOME/.cache/keroro-search/search/video/channel_names.txt;
-  jq '.playlist_uploader_id' $HOME/.cache/keroro-search/json/video_search.json|sed 's/"//g'>$HOME/.cache/keroro-search/search/video/channel_ids.txt;
+ then jq '.playlist_uploader' $filtered_results|sed 's/"//g'>$HOME/.cache/keroro-search/search/video/channel_names.txt;
+  jq '.playlist_uploader_id' $filtered_results|sed 's/"//g'>$HOME/.cache/keroro-search/search/video/channel_ids.txt;
   fi;
  cat /dev/null>$HOME/.cache/keroro-search/search/video/thumbnails.txt;
  cat /dev/null>$HOME/.cache/keroro-search/search/video/shared.txt;
@@ -983,8 +1006,9 @@ function get_data ()
  echo -e "${Gray}Downloading thumbnails...${normal}";
  curl -s -K $HOME/.cache/keroro-search/search/video/thumbnails.txt 2>/dev/null& echo -e "${Gray}Background thumbnails download.${normal}";
  if [ $ITEM -gt 1 ];then echo -e "${Yellow}Previous Page${normal}">>$HOME/.cache/keroro-search/search/video/titles.txt;fi;
- if [ $(cat $HOME/.cache/keroro-search/search/video/ids.txt|wc -l) -ge $LIST_LENGTH ];then echo -e "${Green}Next Page${normal}">>$HOME/.cache/keroro-search/search/video/titles.txt;fi;
+ if [ "$raw_count" -ge "$LIST_LENGTH" ];then echo -e "${Green}Next Page${normal}">>$HOME/.cache/keroro-search/search/video/titles.txt;fi;
  echo -e "${Red}Abort Selection${normal}">>$HOME/.cache/keroro-search/search/video/titles.txt;
+ rm -f "$filtered_results"
 }
 
 function select_video ()
@@ -1360,14 +1384,18 @@ ACTION="$(echo -e "$menu_options"|run_fzf "Select action ")";
       ;;
   *"Play Playlist (from here)"*)
       local playlist_id=$(echo "$FEED" | sed 's/.*list=//;s/&.*//')
-      local start_idx=$((i + ITEM0 - 2))
+      local original_position
+      original_position=$(sed -n "${i}p" "$HOME/.cache/keroro-search/search/video/positions.txt")
+      local start_idx=$((original_position - 1))
       message_audio_video;load_comments&LOAD_COMMENTS_PID=$!;
       play_media "" "https://www.youtube.com/playlist?list=$playlist_id" "--playlist-start=$start_idx"
       kill "$LOAD_COMMENTS_PID" 2>/dev/null;play_now="";TITLE="";
   ;;
   *"Play Playlist Audio (from here)"*)
       local playlist_id=$(echo "$FEED" | sed 's/.*list=//;s/&.*//')
-      local start_idx=$((i + ITEM0 - 2))
+      local original_position
+      original_position=$(sed -n "${i}p" "$HOME/.cache/keroro-search/search/video/positions.txt")
+      local start_idx=$((original_position - 1))
       message_audio_video;load_comments&LOAD_COMMENTS_PID=$!;
       play_media "ba" "https://www.youtube.com/playlist?list=$playlist_id" "--playlist-start=$start_idx"
       kill "$LOAD_COMMENTS_PID" 2>/dev/null;play_now="";TITLE="";
