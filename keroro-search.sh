@@ -103,6 +103,14 @@ function play_with_mpv () {
     fi
 }
 
+# Prefer VP9, then AVC1 at the requested height before trying lower heights.
+# Keep every fallback within the resolution limit and exclude AV1.
+function get_video_format ()
+{
+ local height="$1"
+ printf '%s\n' "bv[height=$height][vcodec^=vp9]+ba/bv[height=$height][vcodec^=avc1]+ba/bv[height<=$height][vcodec^=vp9]+ba/bv[height<=$height][vcodec^=avc1]+ba/bv[height<=$height][vcodec!=?av01]+ba/b[height<=$height][vcodec!=?av01]"
+}
+
 # Shared video/audio playback with visible errors on failure.
 # Usage: play_media "<format_arg or empty for default>" "<url>" [extra mpv args...]
 # Previously every call site silenced mpv (--msg-level=all=no, no stderr
@@ -188,8 +196,8 @@ function setup_cache_directories() {
     touch "$HOME/.cache/keroro-search/playlists/saved_playlists.txt"
     # Auto-delete search caches older than 7 day 
     find "$HOME/.cache/keroro-search/json" -maxdepth 1 -name "search-*.json" -mtime +7 -delete 2>/dev/null
-    # Auto-delete feed caches older than 6 hours
-    find "$HOME/.cache/keroro-search/json" -maxdepth 1 -name "feed-*.json" -mmin +360 -delete 2>/dev/null   
+    # Auto-delete feed caches older than 6 hours; notifications refresh manually.
+    find "$HOME/.cache/keroro-search/json" -maxdepth 1 -name "feed-*.json" ! -name "feed-notifications.json" -mmin +360 -delete 2>/dev/null
 }
 
 function load_config() {
@@ -205,9 +213,11 @@ function load_config() {
   if [[ -z "$USE_NERD_FONTS" ]]; then USE_NERD_FONTS="yes"; fi
   if [ "$USE_NERD_FONTS" = "yes" ]; then
     # Nerd Font Icons
+    ICON_NOTIFICATIONS="󰂚 "
     ICON_FEED="󰗃 "; ICON_ALGORITHM="󰌶 "; ICON_TRENDING=" "; ICON_SEARCH=" "; ICON_REPEAT=" "; ICON_CHANNEL="󰑈 "; ICON_LIKED=" "; ICON_HISTORY=" "; ICON_SEARCH_HISTORY="󱘢 "; ICON_MISC=" "; ICON_QUIT="󰈆 "; ICON_PREFERENCES=" "; ICON_UPDATE=" "; ICON_LIKE=" "; ICON_UNLIKE=" "; ICON_IMPORT=" "; ICON_SUBSCRIBE="󰗃 "; ICON_UNSUBSCRIBE="󰗼 "; ICON_CLEAR=" "; ICON_BACK="󰌍 "; ICON_PLAY="󰎁 "; ICON_PLAY_AUDIO="󰎄 "; ICON_DOWNLOAD=" "; ICON_BROWSER="󰖟 "; ICON_LINK=" "; ICON_MAIN_MENU="󰋞 "; ICON_NO_FILTER="󰗢 "; ICON_DUR_S="󰔟 "; ICON_DUR_M="󰔣 "; ICON_DUR_L="󰔞 "; ICON_PLAYLIST="󰥴 "; ICON_SELECT_VIDEO=" "; ICON_INFO=" "; ICON_SAVE=" ";
   else
     # Emoji Fallbacks
+    ICON_NOTIFICATIONS="🔔 "
     ICON_FEED="📡 "; ICON_ALGORITHM="🧠 "; ICON_TRENDING="🔥 "; ICON_SEARCH="🔎 "; ICON_REPEAT="🔁 "; ICON_CHANNEL="📺 "; ICON_LIKED="👍 "; ICON_HISTORY="🕰  "; ICON_SEARCH_HISTORY="📜 "; ICON_MISC="🛠  "; ICON_QUIT="🚪 "; ICON_PREFERENCES="🔧 "; ICON_UPDATE="🔄 "; ICON_LIKE="👍 "; ICON_UNLIKE="👎 "; ICON_IMPORT="📥 "; ICON_SUBSCRIBE="➕ "; ICON_UNSUBSCRIBE="➖ "; ICON_CLEAR="🗑  "; ICON_BACK="🔙 "; ICON_PLAY="▶️  "; ICON_PLAY_AUDIO="🎵 "; ICON_DOWNLOAD="📥 "; ICON_BROWSER="🌐 "; ICON_LINK="🔗 "; ICON_MAIN_MENU="🏠 "; ICON_NO_FILTER="🚫 "; ICON_DUR_S="🍬 "; ICON_DUR_M="🍿 "; ICON_DUR_L="🍕 "; ICON_PLAYLIST="📼 "; ICON_SELECT_VIDEO="🎬 "; ICON_INFO="💡 "; ICON_SAVE="💾 ";
   fi
 
@@ -530,7 +540,7 @@ function search_filter ()
 function misc_menu ()
 {
  while [ "$db2" != "q" ] ;
- do fzf_output="$(echo -e "${Yellow}${bold}┃ ╻ ┏━╸ ┏━┓ ┏━┓ ┏━┓ ┏━┓     ┏━╸ ┏━╸ ┏━┓ ┏━┓ ┏━╸ ╻ ╻${normal}\n${Yellow}${bold}┣━┛ ┣━╸ ┣━┛ ┃ ┃ ┣━┛ ┃ ┃ ╺━╸ ┗━┓ ┣━╸ ┣━┫ ┣━┛ ┃   ┣━┫${normal}\n${Yellow}${bold}┃ ╹ ┗━╸ ╹ ╹ ┗━┛ ╹ ╹ ┗━┛     ╺━┛ ┗━╸ ╹ ╹ ╹ ╹ ┗━╸ ╹ ╹${normal}\n${Cyan}${ICON_PREFERENCES}${normal}  ${Yellow}${bold}P${normal} ${Cyan}SET UP PREFERENCES\n${Cyan}${ICON_UPDATE}${normal}  ${Yellow}${bold}Y${normal} ${Cyan}UPDATE yt-dlp\n${Red}${ICON_LIKE}${normal}  ${Yellow}${bold}l${normal} ${Red}LIKE a video\n${Red}${ICON_UNLIKE}${normal}  ${Yellow}${bold}L${normal} ${Red}UNLIKE a video\n${Green}${ICON_IMPORT}${normal}  ${Yellow}${bold}I${normal} ${Green}Import subscriptions from YouTube\n${Green}${ICON_SUBSCRIBE}${normal}  ${Yellow}${bold}n${normal} ${Green}Subscribe to a new channel\n${Green}${ICON_UNSUBSCRIBE}${normal}  ${Yellow}${bold}u${normal} ${Green}Unsubscribe from a channel\n${Magenta}${ICON_CLEAR}${normal}  ${Yellow}${bold}H${normal} ${Magenta}Clear watch history\n${Magenta}${ICON_CLEAR}${normal}  ${Yellow}${bold}S${normal} ${Magenta}Clear search history\n${Magenta}${ICON_CLEAR}${normal}  ${Yellow}${bold}T${normal} ${Magenta}Clear thumbnail cache\n${Cyan}${ICON_REPEAT}${normal}  ${Yellow}${bold}f${normal} ${Cyan}Refresh Subscription Feed Cache\n${Cyan}${ICON_REPEAT}${normal}  ${Yellow}${bold}y${normal} ${Cyan}Refresh Algorithm Feed Cache\n${Cyan}${ICON_REPEAT}${normal}  ${Yellow}${bold}t${normal} ${Cyan}Refresh Playlist Cache\n${Cyan}${ICON_REPEAT}${normal}  ${Yellow}${bold}s${normal} ${Cyan}Refresh Search Cache\n${Cyan}${ICON_BACK}${normal}  ${Yellow}${bold}q${normal} ${Cyan}Back to Main Menu"|fzf \
+ do fzf_output="$(echo -e "${Yellow}${bold}┃ ╻ ┏━╸ ┏━┓ ┏━┓ ┏━┓ ┏━┓     ┏━╸ ┏━╸ ┏━┓ ┏━┓ ┏━╸ ╻ ╻${normal}\n${Yellow}${bold}┣━┛ ┣━╸ ┣━┛ ┃ ┃ ┣━┛ ┃ ┃ ╺━╸ ┗━┓ ┣━╸ ┣━┫ ┣━┛ ┃   ┣━┫${normal}\n${Yellow}${bold}┃ ╹ ┗━╸ ╹ ╹ ┗━┛ ╹ ╹ ┗━┛     ╺━┛ ┗━╸ ╹ ╹ ╹ ╹ ┗━╸ ╹ ╹${normal}\n${Cyan}${ICON_PREFERENCES}${normal}  ${Yellow}${bold}P${normal} ${Cyan}SET UP PREFERENCES\n${Cyan}${ICON_UPDATE}${normal}  ${Yellow}${bold}Y${normal} ${Cyan}UPDATE yt-dlp\n${Red}${ICON_LIKE}${normal}  ${Yellow}${bold}l${normal} ${Red}LIKE a video\n${Red}${ICON_UNLIKE}${normal}  ${Yellow}${bold}L${normal} ${Red}UNLIKE a video\n${Green}${ICON_IMPORT}${normal}  ${Yellow}${bold}I${normal} ${Green}Import subscriptions from YouTube\n${Green}${ICON_SUBSCRIBE}${normal}  ${Yellow}${bold}n${normal} ${Green}Subscribe to a new channel\n${Green}${ICON_UNSUBSCRIBE}${normal}  ${Yellow}${bold}u${normal} ${Green}Unsubscribe from a channel\n${Magenta}${ICON_CLEAR}${normal}  ${Yellow}${bold}H${normal} ${Magenta}Clear watch history\n${Magenta}${ICON_CLEAR}${normal}  ${Yellow}${bold}S${normal} ${Magenta}Clear search history\n${Magenta}${ICON_CLEAR}${normal}  ${Yellow}${bold}T${normal} ${Magenta}Clear thumbnail cache\n${Cyan}${ICON_REPEAT}${normal}  ${Yellow}${bold}f${normal} ${Cyan}Refresh Subscription Feed Cache\n${Cyan}${ICON_REPEAT}${normal}  ${Yellow}${bold}y${normal} ${Cyan}Refresh Algorithm Feed Cache\n${Cyan}${ICON_REPEAT}${normal}  ${Yellow}${bold}N${normal} ${Cyan}Refresh Notifications\n${Cyan}${ICON_REPEAT}${normal}  ${Yellow}${bold}t${normal} ${Cyan}Refresh Playlist Cache\n${Cyan}${ICON_REPEAT}${normal}  ${Yellow}${bold}s${normal} ${Cyan}Refresh Search Cache\n${Cyan}${ICON_BACK}${normal}  ${Yellow}${bold}q${normal} ${Cyan}Back to Main Menu"|fzf \
 --preview-window=0 \
 --disabled \
 --reverse \
@@ -638,6 +648,15 @@ function misc_menu ()
            notify $NOTIFICATION_DURATION "$SHARE_DIR"/keroro-search.png "Algorithm feed cache cleared."
        else
            notify $NOTIFICATION_DURATION "$SHARE_DIR"/keroro-search.png "No algorithm feed cache found."
+       fi
+   ;;
+   "N") clear;
+       if refresh_notifications_cache; then
+           notify $NOTIFICATION_DURATION "$SHARE_DIR"/keroro-search.png "Notifications refreshed."
+       else
+           notify $NOTIFICATION_DURATION "$SHARE_DIR"/keroro-search.png "Could not refresh notifications; previous cache kept."
+           echo -e "${Red}Could not refresh notifications. Press any key to continue.${normal}"
+           read -N 1 -s
        fi
    ;;
    "t") clear;
@@ -822,8 +841,63 @@ function get_algorithm_cache_path ()
     echo "$HOME/.cache/keroro-search/json/feed-algorithm.json"
 }
 
+function refresh_notifications_cache ()
+{
+ echo -e "${Gray}Fetching YouTube notifications...${normal}"
+ python3 "$NOTIFICATIONS_HELPER" --browser "$PREF_BROWSER" --limit 200 \
+   --output "$HOME/.cache/keroro-search/json/feed-notifications.json"
+}
+
+function get_notifications_json ()
+{
+ local cache="$HOME/.cache/keroro-search/json/feed-notifications.json"
+ if [[ "$notification_refresh_requested" == "yes" ]] || [[ ! -f "$cache" ]]; then
+   notification_refresh_requested="no"
+   if ! refresh_notifications_cache; then
+     if [[ ! -f "$cache" ]]; then
+       echo -e "${Red}Could not load notifications. Press any key to return.${normal}"
+       read -N 1 -s
+       return 1
+     fi
+     echo -e "${Yellow}Could not refresh notifications; showing the previous cache.${normal}"
+   fi
+ else
+   echo -e "${Gray}Loading notifications from cache...${normal}"
+ fi
+ local slice_start=$((ITEM0 - 1))
+ jq -s ".[${slice_start}:${slice_start}+${LIST_LENGTH}] | .[]" "$cache" \
+   > "$HOME/.cache/keroro-search/json/video_search.json" || return 1
+ printf '%s\n' "$db" "$ITEM" "$ITEM0" "$FEED" "$fzf_header" \
+   > "$HOME/.cache/keroro-search/history/last_action.txt"
+}
+
+function browse_notifications ()
+{
+ local notification_refresh_requested="no"
+ big_loop=1; ITEM="${1:-1}"; ITEM0="$ITEM"; FEED="NOTIFICATIONS_INBOX"
+ while [ "$big_loop" -eq 1 ]; do
+   fzf_header="${ICON_NOTIFICATIONS} YouTube Notifications | Videos $ITEM to $((ITEM + LIST_LENGTH - 1))"
+   get_notifications_json || break
+   get_data || break
+   small_loop=1
+   while [ "$small_loop" -eq 1 ]; do
+     select_video
+     case "$TITLE" in
+       "Next Page"|"Previous Page"|"Refresh Notifications") small_loop=0 ;;
+       "Abort Selection") small_loop=0; big_loop=0 ;;
+       *) select_action ;;
+     esac
+   done
+ done
+ clear; clear_image
+}
+
 function get_feed_json ()
 {
+ if [[ "$FEED" == "NOTIFICATIONS_INBOX" ]]; then
+   get_notifications_json
+   return $?
+ fi
  echo -e "${Gray}Downloading $FEED...${normal}";
  echo -e "$db\n$ITEM\n$ITEM0\n$FEED\n$fzf_header">$HOME/.cache/keroro-search/history/last_action.txt;
 
@@ -1006,7 +1080,14 @@ function get_data ()
  echo -e "${Gray}Downloading thumbnails...${normal}";
  curl -s -K $HOME/.cache/keroro-search/search/video/thumbnails.txt 2>/dev/null& echo -e "${Gray}Background thumbnails download.${normal}";
  if [ $ITEM -gt 1 ];then echo -e "${Yellow}Previous Page${normal}">>$HOME/.cache/keroro-search/search/video/titles.txt;fi;
- if [ "$raw_count" -ge "$LIST_LENGTH" ];then echo -e "${Green}Next Page${normal}">>$HOME/.cache/keroro-search/search/video/titles.txt;fi;
+ if [ "$raw_count" -ge "$LIST_LENGTH" ]; then
+   if [[ "$FEED" != "NOTIFICATIONS_INBOX" ]] || (( ITEM0 + LIST_LENGTH - 1 < $(jq -s 'length' "$HOME/.cache/keroro-search/json/feed-notifications.json") )); then
+     echo -e "${Green}Next Page${normal}" >> "$HOME/.cache/keroro-search/search/video/titles.txt"
+   fi
+ fi
+ if [[ "$FEED" == "NOTIFICATIONS_INBOX" ]]; then
+   echo -e "${Cyan}Refresh Notifications${normal}" >> "$HOME/.cache/keroro-search/search/video/titles.txt"
+ fi
  echo -e "${Red}Abort Selection${normal}">>$HOME/.cache/keroro-search/search/video/titles.txt;
  rm -f "$filtered_results"
 }
@@ -1043,6 +1124,7 @@ function select_video ()
  if [[ "$TITLE" == "Previous Page" ]];then draw_preview 1 1 $FZF_PREVIEW_COLUMNS $hght "$SHARE_DIR"/previous.png;\
  elif [[ "$TITLE" == "Next Page" ]];then draw_preview 1 1 $FZF_PREVIEW_COLUMNS $hght "$SHARE_DIR"/next.png;\
  elif [[ "$TITLE" == "Abort Selection" ]];then draw_preview 1 1 $FZF_PREVIEW_COLUMNS $hght "$SHARE_DIR"/abort.png;\
+ elif [[ "$TITLE" == "Refresh Notifications" ]];then draw_preview 1 1 $FZF_PREVIEW_COLUMNS $hght "$SHARE_DIR"/keroro-search.png;\
  else \
   img_path="$HOME/.cache/keroro-search/jpg/img-""$(sed -n "${i}p" $HOME/.cache/keroro-search/search/video/ids.txt)"".jpg";\
   if [ -f "$img_path" ]; then \
@@ -1054,7 +1136,7 @@ function select_video ()
  ll=1; echo -ne "\e[30m"; while [ $ll -le $FZF_PREVIEW_COLUMNS ];do echo -n -e "─";((ll++));done;echo -e "\e[m";\
  echo -e "\n\e[33m$TITLE_WITH_COLOR\e[m" |fold -w $FZF_PREVIEW_COLUMNS -s ; \
  ll=1; echo -ne "\e[30m"; while [ $ll -le $FZF_PREVIEW_COLUMNS ];do echo -n -e "─";((ll++));done;echo -e "\e[m";\
- if [[ $TITLE != "Abort Selection" ]]&&[[ $TITLE != "Previous Page" ]]&&[[ $TITLE != "Next Page" ]];\
+ if [[ $TITLE != "Abort Selection" ]]&&[[ $TITLE != "Previous Page" ]]&&[[ $TITLE != "Next Page" ]]&&[[ $TITLE != "Refresh Notifications" ]];\
  then  LENGTH="$(sed -n "${i}p" $HOME/.cache/keroro-search/search/video/lengths.txt)";\
   SHARED="$(sed -n "${i}p" $HOME/.cache/keroro-search/search/video/shared.txt)";\
   if [[ $SHARED == "is upcoming" ]];then echo -e "\n\e[32mShared: \e[31m$SHARED\e[m";else echo -e "\n\e[32mShared: \e[36m$SHARED\e[m";fi;\
@@ -1077,6 +1159,12 @@ function select_video ()
  play_now="$(sed -n "${i}p" $HOME/.cache/keroro-search/search/video/urls.txt)";
  TITLE=$(sed -n "${i}p" $HOME/.cache/keroro-search/search/video/titles.txt);
  TITLE=$(echo "$TITLE" | sed 's/\x1b\[[0-9;]*m//g');
+ if [[ "$TITLE" == "Refresh Notifications" ]] && [[ "$PLAY" != " " ]] && [[ "$PLAY" != *"shift-left"* ]] && [[ "$PLAY" != *"shift-right"* ]]; then
+   notification_refresh_requested="yes"
+   ITEM=1; ITEM0=1; small_loop=0
+   PLAY=""
+   return
+ fi
  channel_name="$(sed -n "${i}p" $HOME/.cache/keroro-search/search/video/channel_names.txt)";
  channel_id="$(sed -n "${i}p" $HOME/.cache/keroro-search/search/video/channel_ids.txt)";
  if [ $ITEM  -ge $LIST_LENGTH ]&&[[ $PLAY == *"shift-left"* ]]; then TITLE="Previous Page";fi;
@@ -1278,7 +1366,7 @@ function select_action ()
  local menu_options="${Green}${ICON_PLAY}${normal} Play Best Video\n${Green}${ICON_PLAY_AUDIO}${normal} Play Best Audio\n${Green}${ICON_PLAY}${normal} Play Video 720p\n${Green}${ICON_PLAY}${normal} Play Video 480p\n${Green}${ICON_PLAY}${normal} Play Video 360p\n${Green}${ICON_PLAY}${normal} Play Video 144p\n${Cyan}${ICON_DOWNLOAD}${normal} Download Video\n${Cyan}${ICON_DOWNLOAD}${normal} Download Audio\n${Red}${ICON_LIKE}${normal} Like Video"
  
  # Add channel options if we have a channel name
- if [[ "$channel_name" != "null" ]] && [[ -n "$channel_name" ]]; then
+ if [[ "$channel_name" != "null" ]] && [[ -n "$channel_name" ]] && { [[ "$FEED" != "NOTIFICATIONS_INBOX" ]] || { [[ -n "$channel_id" ]] && [[ "$channel_id" != "null" ]]; }; }; then
     menu_options+="\n${Yellow}${ICON_CHANNEL}${normal} Browse Feed of channel \"$channel_name\"\n${Yellow}${ICON_SUBSCRIBE}${normal} Subscribe to channel \"$channel_name\""
  fi
 
@@ -1302,13 +1390,16 @@ function select_action ()
  if [[ "$FEED" == "" ]]; then
     menu_options+="\n${Cyan}${ICON_REPEAT}${normal} Refresh Algorithm Feed Cache"
  fi
+ if [[ "$FEED" == "NOTIFICATIONS_INBOX" ]]; then
+    menu_options+="\n${Cyan}${ICON_REPEAT}${normal} Refresh Notifications"
+ fi
 
  menu_options+="\n${Magenta}${ICON_BROWSER}${normal} Open in browser\n${Magenta}${ICON_LINK}${normal} Copy link\n${Magenta}${ICON_LINK}${normal} Send to FreeTube\n${Cyan}${ICON_BACK}${normal} Back\n${Cyan}${ICON_MAIN_MENU}${normal} Back to Main Menu"
 
 ACTION="$(echo -e "$menu_options"|run_fzf "Select action ")";
  case $ACTION in
    *"Play Best Video"*) message_audio_video;load_comments&LOAD_COMMENTS_PID=$!;
-   play_media "" "$play_now"
+   play_media "$(get_video_format 1080)" "$play_now"
    kill "$LOAD_COMMENTS_PID" 2>/dev/null;play_now="";TITLE="";
   ;;
   *"Play Best Audio"*) message_audio_video;load_comments&LOAD_COMMENTS_PID=$!;
@@ -1316,19 +1407,19 @@ ACTION="$(echo -e "$menu_options"|run_fzf "Select action ")";
    kill "$LOAD_COMMENTS_PID" 2>/dev/null;play_now="";TITLE="";
   ;;
   *"Play Video 720p"*) message_audio_video;load_comments&LOAD_COMMENTS_PID=$!;
-   play_media 'bv*[height<=?720][vcodec^=vp9]+ba/bv*[height<=?720][vcodec^=avc1]+ba/bv*[height<=?720][vcodec!=?av01]+ba/b[height<=?720]/best' "$play_now"
+   play_media "$(get_video_format 720)" "$play_now"
    kill "$LOAD_COMMENTS_PID" 2>/dev/null;play_now="";TITLE="";
   ;;
   *"Play Video 480p"*) message_audio_video;load_comments&LOAD_COMMENTS_PID=$!;
-   play_media 'bv*[height<=?480][vcodec^=vp9]+ba/bv*[height<=?480][vcodec^=avc1]+ba/bv*[height<=?480][vcodec!=?av01]+ba/b[height<=?480]/best' "$play_now"
+   play_media "$(get_video_format 480)" "$play_now"
    kill "$LOAD_COMMENTS_PID" 2>/dev/null;play_now="";TITLE="";
   ;;
   *"Play Video 360p"*) message_audio_video;load_comments&LOAD_COMMENTS_PID=$!;
-   play_media 'bv*[height<=?360][vcodec^=vp9]+ba/bv*[height<=?360][vcodec^=avc1]+ba/bv*[height<=?360][vcodec!=?av01]+ba/b[height<=?360]/best' "$play_now"
+   play_media "$(get_video_format 360)" "$play_now"
    kill "$LOAD_COMMENTS_PID" 2>/dev/null;play_now="";TITLE="";
   ;;
   *"Play Video 144p"*) message_audio_video;load_comments&LOAD_COMMENTS_PID=$!;
-   play_media 'bv*[height<=?144][vcodec^=vp9]+ba/bv*[height<=?144][vcodec^=avc1]+ba/bv*[height<=?144][vcodec!=?av01]+ba/b[height<=?144]/best' "$play_now"
+   play_media "$(get_video_format 144)" "$play_now"
    kill "$LOAD_COMMENTS_PID" 2>/dev/null;play_now="";TITLE="";
   ;;
   *"Download Video"*) clear;download_video;echo -e "\n${Green}Video Download complete.\n${normal}";
@@ -1372,6 +1463,10 @@ ACTION="$(echo -e "$menu_options"|run_fzf "Select action ")";
       else
           notify $NOTIFICATION_DURATION "$SHARE_DIR"/keroro-search.png "No subscription feed cache found."
       fi
+      ;;
+  *"Refresh Notifications"*)
+      notification_refresh_requested="yes"
+      ITEM=1; ITEM0=1; small_loop=0
       ;;
   *"Refresh Algorithm Feed Cache"*)
       algorithm_cache=$(get_algorithm_cache_path)
@@ -1493,6 +1588,7 @@ function empty_query ()
 }
 ###############################################################################
 SHARE_DIR=$HOME/.local/share/keroro-search/png
+NOTIFICATIONS_HELPER="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/keroro-notifications.py"
 keroro_search_pid=$$
 if command -v kitty >/dev/null 2>&1; then
     kitty_version=$(kitty -v|awk '{print $2}'|sed 's/0.//;s/\..*//')
@@ -1506,7 +1602,7 @@ db=""
 if [[ $IMAGE_SUPPORT == "ueberzugpp" ]];then trap exit_upp  HUP INT QUIT TERM EXIT ABRT ;clean_upp; fi
 clear_image
 while [ "$db" != "q" ]
-do fzf_output=$(echo -e "${Yellow}${bold}┃ ╻ ┏━╸ ┏━┓ ┏━┓ ┏━┓ ┏━┓     ┏━╸ ┏━╸ ┏━┓ ┏━┓ ┏━╸ ╻ ╻${normal}\n${Yellow}${bold}┣━┛ ┣━╸ ┣━┛ ┃ ┃ ┣━┛ ┃ ┃ ╺━╸ ┗━┓ ┣━╸ ┣━┫ ┣━┛ ┃   ┣━┫${normal}\n${Yellow}${bold}┃ ╹ ┗━╸ ╹ ╹ ┗━┛ ╹ ╹ ┗━┛     ╺━┛ ┗━╸ ╹ ╹ ╹ ╹ ┗━╸ ╹ ╹${normal} \n ${Red}${ICON_FEED}${normal}  ${Yellow}${bold}f${normal} ${Red}to browse Subscriptions Feed${normal}\n ${Red}${ICON_ALGORITHM}${normal}  ${Yellow}${bold}y${normal} ${Red}to browse YT Algorithm Feed${normal}\n ${Red}${ICON_PLAYLIST}${normal}  ${Yellow}${bold}t${normal} ${Red}to browse Your Playlists${normal}\n ${Green}${ICON_SEARCH}${normal}  ${Yellow}${bold}s${normal} ${Green}to Search for a key word/phrase${normal}\n ${Green}${ICON_REPEAT}${normal}  ${Yellow}${bold}r${normal} ${Green}to Repeat previous action${normal}\n ${Green}${ICON_CHANNEL}${normal}  ${Yellow}${bold}c${normal} ${Green}to select a Channel Feed${normal}\n ${Magenta}${ICON_LIKED}${normal}  ${Yellow}${bold}l${normal} ${Magenta}to browse your Liked Videos${normal}\n ${Magenta}${ICON_HISTORY}${normal}  ${Yellow}${bold}h${normal} ${Magenta}to browse your Watch History${normal}\n ${Magenta}${ICON_SEARCH_HISTORY}${normal}  ${Yellow}${bold}j${normal} ${Magenta}to browse your Search History${normal}\n ${Cyan}${ICON_MISC}${normal}  ${Yellow}${bold}m${normal} ${Cyan}for Miscellaneous Menu${normal}\n ${Cyan}${ICON_QUIT}${normal}  ${Yellow}${bold}q${normal} ${Cyan}to Quit${normal}"|fzf \
+do fzf_output=$(echo -e "${Yellow}${bold}┃ ╻ ┏━╸ ┏━┓ ┏━┓ ┏━┓ ┏━┓     ┏━╸ ┏━╸ ┏━┓ ┏━┓ ┏━╸ ╻ ╻${normal}\n${Yellow}${bold}┣━┛ ┣━╸ ┣━┛ ┃ ┃ ┣━┛ ┃ ┃ ╺━╸ ┗━┓ ┣━╸ ┣━┫ ┣━┛ ┃   ┣━┫${normal}\n${Yellow}${bold}┃ ╹ ┗━╸ ╹ ╹ ┗━┛ ╹ ╹ ┗━┛     ╺━┛ ┗━╸ ╹ ╹ ╹ ╹ ┗━╸ ╹ ╹${normal} \n ${Red}${ICON_FEED}${normal}  ${Yellow}${bold}f${normal} ${Red}to browse Subscriptions Feed${normal}\n ${Red}${ICON_ALGORITHM}${normal}  ${Yellow}${bold}y${normal} ${Red}to browse YT Algorithm Feed${normal}\n ${Red}${ICON_NOTIFICATIONS}${normal}  ${Yellow}${bold}n${normal} ${Red}to browse YouTube Notifications${normal}\n ${Red}${ICON_PLAYLIST}${normal}  ${Yellow}${bold}t${normal} ${Red}to browse Your Playlists${normal}\n ${Green}${ICON_SEARCH}${normal}  ${Yellow}${bold}s${normal} ${Green}to Search for a key word/phrase${normal}\n ${Green}${ICON_REPEAT}${normal}  ${Yellow}${bold}r${normal} ${Green}to Repeat previous action${normal}\n ${Green}${ICON_CHANNEL}${normal}  ${Yellow}${bold}c${normal} ${Green}to select a Channel Feed${normal}\n ${Magenta}${ICON_LIKED}${normal}  ${Yellow}${bold}l${normal} ${Magenta}to browse your Liked Videos${normal}\n ${Magenta}${ICON_HISTORY}${normal}  ${Yellow}${bold}h${normal} ${Magenta}to browse your Watch History${normal}\n ${Magenta}${ICON_SEARCH_HISTORY}${normal}  ${Yellow}${bold}j${normal} ${Magenta}to browse your Search History${normal}\n ${Cyan}${ICON_MISC}${normal}  ${Yellow}${bold}m${normal} ${Cyan}for Miscellaneous Menu${normal}\n ${Cyan}${ICON_QUIT}${normal}  ${Yellow}${bold}q${normal} ${Cyan}to Quit${normal}"|fzf \
 --preview-window=left,40% \
 --preview='
     # figure out how much space we have for the picture
@@ -1517,12 +1613,13 @@ do fzf_output=$(echo -e "${Yellow}${bold}┃ ╻ ┏━╸ ┏━┓ ┏━┓ �
     char="";
     # grab the menu key (like f, y, t)
     for word in $clean_line; do
-        if [[ "$word" =~ ^[fytserclhjmq]$ ]]; then
+        if [[ "$word" =~ ^[fyntserclhjmq]$ ]]; then
             char="$word";
             break;
         fi;
     done;
     img_path="$HOME/.local/share/keroro-search/menu/${char}.png";
+    if [[ "$char" == "n" ]] && [[ ! -f "$img_path" ]]; then img_path="$SHARE_DIR/keroro-search.png"; fi;
 
     if [[ "$IMAGE_SUPPORT" == "kitty" ]]; then clear_image; fi;
     if [[ "$IMAGE_SUPPORT" == "ueberz"* ]];then ll=0; while [ $ll -le $hght ];do echo "";((ll++));done;fi;
@@ -1555,6 +1652,7 @@ do fzf_output=$(echo -e "${Yellow}${bold}┃ ╻ ┏━╸ ┏━┓ ┏━┓ �
  YTDLP_MATCH_FILTER_ARG=""
  YTDLP_SORT_ARG=""
  case $db in
+  "n") clear; browse_notifications ;;
   "f") clear;
      big_loop=1;
      ITEM=1;
@@ -2022,6 +2120,11 @@ if [[ "$search_type_prompt" == *"Search for Playlists"* ]]; then
      ITEM0="$(sed -n "3p" $HOME/.cache/keroro-search/history/last_action.txt)";
      FEED="$(sed -n "4p" $HOME/.cache/keroro-search/history/last_action.txt)";
      fzf_header="$(sed -n "5p" $HOME/.cache/keroro-search/history/last_action.txt)";
+     if [[ "$FEED" == "NOTIFICATIONS_INBOX" ]]; then
+       db="n"
+       browse_notifications "$ITEM"
+       continue
+     fi
      big_loop=1;
      first=1;
      while [ $big_loop -eq 1 ];

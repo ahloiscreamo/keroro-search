@@ -16,6 +16,7 @@ A fast, terminal-first YouTube client built with `bash`, `fzf`, `yt-dlp`, and `m
 - **Stream Quality Control**: Select resolution limits (1080p, 720p, 480p, 360p, 144p) or audio-only mode.
 - **Send to FreeTube**: Open and send video links directly to FreeTube from the action menu.
 - **Channel & Feed Browsing**: Browse uploads from your favorite channels or local subscription feeds.
+- **YouTube Notifications**: Browse video notifications from your signed-in account, including read entries, with thumbnails and playback actions. Results stay cached until you explicitly refresh them.
 - **Offline History & Favorites**: Local watch history, search history, and liked videos stored without needing a Google / YouTube API key.
 
 ## Requirements
@@ -28,6 +29,16 @@ You'll need the following installed:
 * **`mpv`**
 * **`jq`**
 * **`curl`**
+
+### Notification Inbox Dependencies
+
+The notification menu also requires **`python3`** and the **`yt_dlp` Python package**, importable by that Python interpreter. A standalone `yt-dlp` executable alone is insufficient. Check with:
+
+```bash
+python3 -c 'import yt_dlp'
+```
+
+Install the Python package through your system package manager or a Python environment if this check fails. You must be signed in to YouTube in the browser selected by `PREF_BROWSER`.
 
 ### yt-dlp Extraction Dependencies (Required)
 To bypass YouTube's bot detection, JS challenges, and stream throttling:
@@ -79,6 +90,7 @@ To resolve this:
 
 What `install.sh` does:
 - Copies `keroro-search.sh` as `~/.local/bin/keroro-search`
+- Copies the notification helper as `~/.local/bin/keroro-notifications.py`
 - Installs the patched `ytdl_hook.lua` into `~/.config/mpv/scripts/`
 - Installs UI thumbnail assets into `~/.local/share/keroro-search/png/` and `~/.local/share/keroro-search/menu/`
 - Creates default config at `~/.config/keroro-search/keroro-search.conf` if not already present
@@ -92,6 +104,7 @@ keroro-search
 
 ### Main Menu Shortcuts
 
+- `n` – Browse YouTube Notifications
 - `s` – Search YouTube for a keyword/phrase (choose Videos, Playlists, or Channels)
 - `c` – Browse subscribed channels from your local list
 - `h` – View watch history
@@ -99,6 +112,14 @@ keroro-search
 - `l` – View liked videos
 - `m` – Miscellaneous menu (preferences, updates, cache management)
 - `q` – Quit
+
+### Notification Cache
+
+The first notification request fetches up to 200 unique video entries. Reopening the menu, changing pages, and repeating the previous action reuse `~/.cache/keroro-search/json/feed-notifications.json`. This cache does not expire automatically.
+
+Select **Refresh Notifications** in the notification list or a video's action menu to fetch again and return to the first page. You can also press **Shift+N** in the Miscellaneous menu to refresh the cache immediately. Failed refreshes preserve the previous cache.
+
+The helper reads browser cookies and requests YouTube's notification inbox; it does not use browser cache files or change notification read status. It uses YouTube's undocumented inbox endpoint and private yt-dlp extractor methods, which may need adjustment after upstream changes.
 
 ### Video Actions
 When selecting any video from search results or feeds, the action menu lets you:

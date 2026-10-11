@@ -20,6 +20,8 @@ mkdir -p "$CONFIG_DIR"
 # Copy executable
 cp "$SCRIPT_DIR/keroro-search.sh" "$BIN_DIR/keroro-search"
 chmod +x "$BIN_DIR/keroro-search"
+cp "$SCRIPT_DIR/keroro-notifications.py" "$BIN_DIR/keroro-notifications.py"
+chmod +x "$BIN_DIR/keroro-notifications.py"
 
 # Copy UI & notification PNG assets
 cp "$SCRIPT_DIR/png/"*.png "$PNG_DIR/"
