@@ -137,6 +137,18 @@ Settings can be customized in `~/.config/keroro-search/keroro-search.conf`:
 - `LIST_LENGTH`: Number of items displayed per page (default: `30`).
 - `USE_NERD_FONTS`: Enable or disable Nerd Font icons (`yes` / `no`).
 
+Use `BANNED_KEYWORDS` to hide videos whose titles contain unwanted words or phrases. For example, add this Bash array to your config:
+
+```bash
+BANNED_KEYWORDS=(
+    "reaction"
+    "spoiler"
+    "try not to laugh"
+)
+```
+
+Matching uses literal substrings and ignores ASCII letter case. Set `BANNED_KEYWORDS=()` to disable filtering. Cached results are filtered when displayed, so changing this list does not require refreshing the cache. Reload preferences or restart keroro-search after editing the config.
+
 ## License
 
 MIT License.
