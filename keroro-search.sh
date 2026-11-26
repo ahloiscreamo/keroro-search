@@ -289,7 +289,7 @@ function new_subscription ()
   yt-dlp --cookies-from-browser $PREF_BROWSER --flat-playlist --playlist-start $ITEM --playlist-end $(($ITEM + $(($LIST_LENGTH - 1)))) -j "https://www.youtube.com$FEED">$HOME/.cache/keroro-search/json/channel_search.json
   echo -e "${Gray}Completed $FEED${normal}";
 
-  jq '.channel_id' $HOME/.cache/keroro-search/json/channel_search.json|sed 's/"//g'>$HOME/.cache/keroro-search/search/channels/ids.txt;
+  jq -r '.channel_id // .id // .uploader_id // empty' $HOME/.cache/keroro-search/json/channel_search.json>$HOME/.cache/keroro-search/search/channels/ids.txt;
   jq '.title' $HOME/.cache/keroro-search/json/channel_search.json|sed 's/"//g'>$HOME/.cache/keroro-search/search/channels/titles.txt;
   jq '.description' $HOME/.cache/keroro-search/json/channel_search.json|sed 's/"//g'>$HOME/.cache/keroro-search/search/channels/descriptions.txt;
   jq '.channel_follower_count' $HOME/.cache/keroro-search/json/channel_search.json|sed 's/"//g'>$HOME/.cache/keroro-search/search/channels/subscribers.txt;
@@ -360,6 +360,11 @@ function new_subscription ()
   if [[ "$NAME" != "Abort Selection" ]]&&[[ "$NAME" != "Next Page" ]]&&[[ "$NAME" != "Previous Page" ]];
   then SUB_URL="$(sed -n "${i}p" $HOME/.cache/keroro-search/search/channels/ids.txt)";
    repeat_channel_search=0;
+   # don't write bogus null IDs into subscriptions.txt
+   if [[ -z "$SUB_URL" || "$SUB_URL" == "null" ]]; then
+     notify $NOTIFICATION_DURATION "$SHARE_DIR"/keroro-search.png "❌ Missing channel ID for $NAME";
+     continue
+   fi
    echo -e " ${Green}You will subscribe to this channel:\n${Yellow}$NAME${normal}\nProceed?(Y/y)"; read -N 1 pr;echo -e "\n";
    if [[ $pr == Y ]] || [[ $pr == y ]];
    then  notification_img="$HOME/.cache/keroro-search/jpg/""$(sed -n "${i}p" $HOME/.cache/keroro-search/search/channels/ids.txt)"".jpg";
@@ -383,6 +388,12 @@ function new_subscription ()
 
 function channel_feed ()
 {
+  if [[ -z "$P" || "$P" == "null" ]]; then
+    echo -e "${Red}Invalid channel ID ($P); can't load this channel feed.${normal}"
+    notify $NOTIFICATION_DURATION "$SHARE_DIR"/keroro-search.png "❌ Invalid channel ID for ${channel_name:-channel}"
+    sleep "$TERMINAL_MESSAGE_DURATION"
+    return 1
+  fi
   big_loop=1;
    ITEM=1;
    ITEM0=$ITEM;
@@ -1365,9 +1376,12 @@ function select_action ()
  # Build the action menu
  local menu_options="${Green}${ICON_PLAY}${normal} Play Best Video\n${Green}${ICON_PLAY_AUDIO}${normal} Play Best Audio\n${Green}${ICON_PLAY}${normal} Play Video 720p\n${Green}${ICON_PLAY}${normal} Play Video 480p\n${Green}${ICON_PLAY}${normal} Play Video 360p\n${Green}${ICON_PLAY}${normal} Play Video 144p\n${Cyan}${ICON_DOWNLOAD}${normal} Download Video\n${Cyan}${ICON_DOWNLOAD}${normal} Download Audio\n${Red}${ICON_LIKE}${normal} Like Video"
  
- # Add channel options if we have a channel name
+ # Add channel options only when we actually have enough info to act on them
+ if [[ -n "$channel_id" && "$channel_id" != "null" ]] && [[ -n "$channel_name" && "$channel_name" != "null" ]]; then
+    menu_options+="\n${Yellow}${ICON_CHANNEL}${normal} Browse Feed of channel \"$channel_name\""
+ fi
  if [[ "$channel_name" != "null" ]] && [[ -n "$channel_name" ]] && { [[ "$FEED" != "NOTIFICATIONS_INBOX" ]] || { [[ -n "$channel_id" ]] && [[ "$channel_id" != "null" ]]; }; }; then
-    menu_options+="\n${Yellow}${ICON_CHANNEL}${normal} Browse Feed of channel \"$channel_name\"\n${Yellow}${ICON_SUBSCRIBE}${normal} Subscribe to channel \"$channel_name\""
+    menu_options+="\n${Yellow}${ICON_SUBSCRIBE}${normal} Subscribe to channel \"$channel_name\""
  fi
 
 # Conditionally add the Refresh option if browsing a playlist
@@ -1532,34 +1546,57 @@ ACTION="$(echo -e "$menu_options"|run_fzf "Select action ")";
    channel_feed;
   ;;
   *"Subscribe to channel"*) clear;
-    if [[ -n "$channel_id" ]] && [[ -n "$(grep -F "$channel_id" "$HOME/.cache/keroro-search/subscriptions/subscriptions.txt")" ]];
+    if [[ -n "$channel_id" && "$channel_id" != "null" ]] && [[ -n "$(grep -F "$channel_id" "$HOME/.cache/keroro-search/subscriptions/subscriptions.txt")" ]];
     then notify $NOTIFICATION_DURATION "$HOME/.cache/keroro-search/subscriptions/jpg/$channel_id.jpg" "You are already subscribed to $channel_name ";
-    else C=${channel_name// /+};C=${C//\'/%27};
-     if [[ -z "$channel_name" || "$channel_name" == "null" ]]; then notify $NOTIFICATION_DURATION "$SHARE_DIR"/keroro-search.png "❌ You cannot subscribe to this channel (null)";
-     else echo -e "${Gray}Downloading data of $channel_name${normal}${Green} channel...${normal}";
+    elif [[ -z "$channel_name" || "$channel_name" == "null" ]]; then
+      notify $NOTIFICATION_DURATION "$SHARE_DIR"/keroro-search.png "❌ You cannot subscribe to this channel (null)";
+    else
+      C=${channel_name// /+};C=${C//\'/%27};
+      echo -e "${Gray}Downloading data of $channel_name${normal}${Green} channel...${normal}";
       chan_fetch_url="$(get_channel_browser_url "$channel_id")"
       if [[ "$chan_fetch_url" == "https://www.youtube.com" ]]; then
           chan_fetch_url="https://www.youtube.com/results?search_query=$C&sp=EgIQAg%253D%253D"
       fi
       yt-dlp --cookies-from-browser "$PREF_BROWSER" --flat-playlist --playlist-start 1 --playlist-end 10 -j "$chan_fetch_url" > "$HOME/.cache/keroro-search/json/channel_search.json" 2>/dev/null;
-      channel_thumbnail_url="$(jq -r '.thumbnails[1].url // .thumbnails[0].url // empty' "$HOME/.cache/keroro-search/json/channel_search.json" | head -n 1)";
-      echo -e "${Gray}Downloading thumbnail of $channel_name channel...${normal}";
-      if [[ -n "$channel_thumbnail_url" ]]; then
-          if [[ "$channel_thumbnail_url" == "//"* ]]; then channel_thumbnail_url="https:$channel_thumbnail_url"; fi
-          curl -s -o "$HOME/.cache/keroro-search/subscriptions/jpg/$channel_id.jpg" "$channel_thumbnail_url" 2>/dev/null;
+
+      # flat-playlist feeds sometimes give us a null channel_id, so try resolving the real one by name
+      if [[ -z "$channel_id" || "$channel_id" == "null" ]]; then
+          local resolved_entry
+          resolved_entry="$(jq -s -c --arg name "$channel_name" '
+            map(select(((.title // .channel // "") | ascii_downcase) == ($name | ascii_downcase))) | first // empty
+          ' "$HOME/.cache/keroro-search/json/channel_search.json")"
+          if [[ -n "$resolved_entry" ]]; then
+              channel_id="$(printf '%s\n' "$resolved_entry" | jq -r '.channel_id // .id // .uploader_id // empty')"
+              channel_thumbnail_url="$(printf '%s\n' "$resolved_entry" | jq -r '.thumbnails[1].url // .thumbnails[0].url // empty')"
+          else
+              channel_thumbnail_url=""
+          fi
+      else
+          channel_thumbnail_url="$(jq -r '.thumbnails[1].url // .thumbnails[0].url // empty' "$HOME/.cache/keroro-search/json/channel_search.json" | head -n 1)";
       fi
-      echo -e "${Gray}Done.${normal}";
-      echo "$channel_id $channel_name" >> "$HOME/.cache/keroro-search/subscriptions/subscriptions.txt";
-     notify $NOTIFICATION_DURATION $HOME/.cache/keroro-search/subscriptions/jpg/$channel_id".jpg" "You have subscribed to $channel_name ";
-     echo -e "${Red}${bold}NOTICE: ${Yellow}${bold}In order for this action to take effect in YouTube, you need to subscribe manually from a browser as well.\nDo you want to do it now? (Y/y)${normal}"|fold -w 75 -s;
-     read -N 1 sas;echo -e "\n";
-      if [[ $sas == Y ]] || [[ $sas == y ]];then
-          target_chan_url="$(get_channel_browser_url "$channel_id")"
-          $LINK_BROWSER "$target_chan_url" &
-          echo -e "${Gray}Opened $PREF_BROWSER${normal}"
+
+      if [[ -z "$channel_id" || "$channel_id" == "null" ]]; then
+          notify $NOTIFICATION_DURATION "$SHARE_DIR"/keroro-search.png "❌ Could not find channel ID for $channel_name";
+      elif [[ -n "$(grep -F "$channel_id" "$HOME/.cache/keroro-search/subscriptions/subscriptions.txt")" ]]; then
+          notify $NOTIFICATION_DURATION "$HOME/.cache/keroro-search/subscriptions/jpg/$channel_id.jpg" "You are already subscribed to $channel_name ";
+      else
+          echo -e "${Gray}Downloading thumbnail of $channel_name channel...${normal}";
+          if [[ -n "$channel_thumbnail_url" ]]; then
+              if [[ "$channel_thumbnail_url" == "//"* ]]; then channel_thumbnail_url="https:$channel_thumbnail_url"; fi
+              curl -s -o "$HOME/.cache/keroro-search/subscriptions/jpg/$channel_id.jpg" "$channel_thumbnail_url" 2>/dev/null;
+          fi
+          echo -e "${Gray}Done.${normal}";
+          echo "$channel_id $channel_name" >> "$HOME/.cache/keroro-search/subscriptions/subscriptions.txt";
+          notify $NOTIFICATION_DURATION "$HOME/.cache/keroro-search/subscriptions/jpg/$channel_id.jpg" "You have subscribed to $channel_name ";
+          echo -e "${Red}${bold}NOTICE: ${Yellow}${bold}In order for this action to take effect in YouTube, you need to subscribe manually from a browser as well.\nDo you want to do it now? (Y/y)${normal}"|fold -w 75 -s;
+          read -N 1 sas;echo -e "\n";
+          if [[ $sas == Y ]] || [[ $sas == y ]];then
+              target_chan_url="$(get_channel_browser_url "$channel_id")"
+              $LINK_BROWSER "$target_chan_url" &
+              echo -e "${Gray}Opened $PREF_BROWSER${normal}"
+          fi;
       fi;
     fi;
-   fi;
   ;;
   *"Open in browser"*)clear;notify $NOTIFICATION_DURATION "$SHARE_DIR"/keroro-search.png "🌐 Opening video in browser..."& $LINK_BROWSER "$play_now";
   ;;
