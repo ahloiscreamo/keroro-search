@@ -224,9 +224,10 @@ function load_config() {
   if [[ $LIST_LENGTH -gt 99 ]];then LIST_LENGTH=99;fi;
 function run_fzf() {
   local prompt="$1"
+  shift
   fzf --ansi --cycle --print-query --preview-window=0 --reverse \
       --tiebreak=begin --border=rounded +m --info=hidden \
-      --header-first --prompt="$prompt"
+      --header-first --prompt="$prompt" "$@"
 }
 
   PREF_SELECTOR="fzf --ansi --cycle --print-query --preview-window=0 --reverse --tiebreak=begin --border=rounded +m --info=hidden --header-first --prompt=";
@@ -1410,15 +1411,19 @@ function select_action ()
 
  menu_options+="\n${Magenta}${ICON_BROWSER}${normal} Open in browser\n${Magenta}${ICON_LINK}${normal} Copy link\n${Magenta}${ICON_LINK}${normal} Send to FreeTube\n${Cyan}${ICON_BACK}${normal} Back\n${Cyan}${ICON_MAIN_MENU}${normal} Back to Main Menu"
 
-ACTION="$(echo -e "$menu_options"|run_fzf "Select action ")";
+ACTION="$(echo -e "$menu_options"|run_fzf "Select action ")" || ACTION=""
  case $ACTION in
    *"Play Best Video"*) message_audio_video;load_comments&LOAD_COMMENTS_PID=$!;
    play_media "$(get_video_format 1080)" "$play_now"
    kill "$LOAD_COMMENTS_PID" 2>/dev/null;play_now="";TITLE="";
   ;;
-  *"Play Best Audio"*) message_audio_video;load_comments&LOAD_COMMENTS_PID=$!;
-   play_media "ba" "$play_now"
-   kill "$LOAD_COMMENTS_PID" 2>/dev/null;play_now="";TITLE="";
+  *"Play Best Audio"*) message_audio_video
+   load_comments
+   play_media "ba" "$play_now" \
+    --force-window=no --terminal=yes --input-terminal=yes \
+    --msg-level=all=warn,statusline=status \
+    --term-status-msg='${time-pos} / ${duration}' --term-osd-bar
+   play_now="";TITLE="";
   ;;
   *"Play Video 720p"*) message_audio_video;load_comments&LOAD_COMMENTS_PID=$!;
    play_media "$(get_video_format 720)" "$play_now"
@@ -1617,6 +1622,168 @@ ACTION="$(echo -e "$menu_options"|run_fzf "Select action ")";
  sleep .5
 }
 
+function browse_selected_playlist ()
+{
+ [[ -n "$selected_playlist_id" ]] || return 0
+ local generic_cache_file video_cache_file
+ generic_cache_file="$HOME/.cache/keroro-search/json/video_search.json"
+ big_loop=1;
+ ITEM=1;
+ ITEM0=1;
+ FEED="/playlist?list=$selected_playlist_id";
+
+ while [ $big_loop -eq 1 ]; do
+    fzf_header="$ICON_PLAYLIST Playlist: $selected_playlist_title | Videos $ITEM to $(($ITEM + $(($LIST_LENGTH - 1))))";
+
+    # Use a unique cache file for each page
+    video_cache_file="$HOME/.cache/keroro-search/json/playlist-${selected_playlist_id}-p${ITEM}.json"
+
+    if [ -f "$video_cache_file" ] && [ ! -s "$video_cache_file" ]; then
+        rm "$video_cache_file"
+    fi
+
+    if [ -f "$video_cache_file" ]; then
+        echo -e "${Gray}Loading playlist page from cache...${normal}";
+        cp "$video_cache_file" "$generic_cache_file"
+    else
+        echo -e "${Gray}Fetching playlist page, creating cache...${normal}";
+        get_playlist_videos_json;
+        if [ -s "$generic_cache_file" ]; then
+            cp "$generic_cache_file" "$video_cache_file"
+        fi
+    fi
+
+    get_data;
+
+    small_loop=1;
+    while [ $small_loop -eq 1 ];
+    do select_video ;
+     if [[ "$TITLE" == "Next Page" ]]||[[ "$TITLE" == "Previous Page" ]];then small_loop=0;fi;
+     if [[ "$TITLE" == "Abort Selection" ]];then small_loop=0;big_loop=0;fi;
+     if [[ "$TITLE" != "Abort Selection" ]]&&[[ "$TITLE" != "Next Page" ]]&&[[ "$TITLE" != "Previous Page" ]];then select_action;fi;
+    done;
+ done;
+}
+
+function select_album ()
+{
+ local query="$1" limit="${ALBUM_SEARCH_LIMIT:-10}"
+ local rows quick_rows search_rows updated selection album_id artist_id artist_name artists prompt
+ local mode=search target="$query"
+ local -a options refresh_options
+ [[ "$limit" =~ ^[1-9][0-9]*$ ]] || limit=10
+ options=(--limit "$limit")
+
+ echo "Loading YouTube Music albums..."
+ if ! rows=$(python3 "$ALBUMS_HELPER" "$mode" "${options[@]}" -- "$target"); then
+   sleep "$TERMINAL_MESSAGE_DURATION"
+   return 1
+ fi
+
+ while true; do
+   if [[ "$mode" == artists ]]; then
+     if ! selection=$(run_fzf "$ICON_CHANNEL Select an artist " --delimiter=$'\t' --with-nth=2.. <<< "$artists"); then
+       mode=search
+       target=$query
+       artist_name=""
+       rows=$search_rows
+       continue
+     fi
+     selection=${selection##*$'\n'}
+     IFS=$'\t' read -r artist_id artist_name <<< "$selection"
+     echo "Loading albums by $artist_name..."
+     if updated=$(python3 "$ALBUMS_HELPER" discography --all -- "$artist_id"); then
+       mode=discography
+       target=$artist_id
+       rows=$updated
+     else
+       sleep "$TERMINAL_MESSAGE_DURATION"
+     fi
+     continue
+   fi
+
+   prompt="${artist_name:-YouTube Music} albums"
+   if [[ -z "$rows" ]]; then prompt="$prompt (no results)"; fi
+   selection=$(
+     {
+       if [[ -n "$rows" ]]; then printf '%s\n' "$rows"; fi
+       if [[ "$mode" == search ]]; then
+         if [[ "${options[0]}" != --all ]]; then
+           printf 'all\t\tShow all matching albums\n'
+         fi
+         printf 'artist\t\tBrowse artist discography\n'
+       else
+         printf 'back\t\tBack to artist selection\n'
+       fi
+       printf 'refresh\t\tRefresh results\n'
+     } | run_fzf "$ICON_PLAYLIST $prompt " --delimiter=$'\t' --with-nth=3..
+   ) || {
+     if [[ "$mode" == discography ]]; then
+       mode=artists
+       continue
+     fi
+     if [[ "${options[0]}" == --all ]]; then
+       options=(--limit "$limit")
+       rows=$quick_rows
+       continue
+     fi
+     return 1
+   }
+   selection=${selection##*$'\n'}
+   album_id=${selection%%$'\t'*}
+
+   case "$album_id" in
+     all)
+       echo "Loading all matching albums..."
+       if updated=$(python3 "$ALBUMS_HELPER" search --all -- "$query"); then
+         quick_rows=$rows
+         rows=$updated
+         options=(--all)
+       else
+         sleep "$TERMINAL_MESSAGE_DURATION"
+       fi
+       ;;
+     artist)
+       if ! artists=$(python3 "$ALBUMS_HELPER" artists -- "$query"); then
+         sleep "$TERMINAL_MESSAGE_DURATION"
+         continue
+       fi
+       if [[ -z "$artists" ]]; then
+         echo "No matching artists found."
+         sleep "$TERMINAL_MESSAGE_DURATION"
+         continue
+       fi
+       search_rows=$rows
+       mode=artists
+       ;;
+     back)
+       mode=artists
+       ;;
+     refresh)
+       echo "Refreshing albums..."
+       refresh_options=("${options[@]}")
+       if [[ "$mode" == discography ]]; then refresh_options=(--all); fi
+       if updated=$(python3 "$ALBUMS_HELPER" "$mode" "${refresh_options[@]}" --refresh -- "$target"); then
+         rows=$updated
+       else
+         sleep "$TERMINAL_MESSAGE_DURATION"
+       fi
+       ;;
+     MPRE*|OLAK*)
+       if [[ "$album_id" == OLAK* ]]; then
+         selected_playlist_id=$album_id
+       elif ! selected_playlist_id=$(python3 "$ALBUMS_HELPER" playlist -- "$album_id"); then
+         sleep "$TERMINAL_MESSAGE_DURATION"
+         continue
+       fi
+       IFS=$'\t' read -r album_id selected_playlist_title _ <<< "$selection"
+       selected_playlist_thumb_path=""
+       browse_selected_playlist
+       ;;
+   esac
+ done
+}
+
 function empty_query ()
 {
  clear;
@@ -1626,6 +1793,7 @@ function empty_query ()
 ###############################################################################
 SHARE_DIR=$HOME/.local/share/keroro-search/png
 NOTIFICATIONS_HELPER="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/keroro-notifications.py"
+ALBUMS_HELPER="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/keroro-albums.py"
 keroro_search_pid=$$
 if command -v kitty >/dev/null 2>&1; then
     kitty_version=$(kitty -v|awk '{print $2}'|sed 's/0.//;s/\..*//')
@@ -1907,37 +2075,51 @@ do fzf_output=$(echo -e "${Yellow}${bold}┃ ╻ ┏━╸ ┏━┓ ┏━┓ �
      clear;
   ;;
   "s") clear;
-     fzf_output="$( (tac "$HOME/.cache/keroro-search/history/search_history.txt" 2>/dev/null | sed 's/+/ /g' | awk '!seen[$0]++' | fzf --layout=reverse --ansi --cycle --print-query --prompt="${ICON_SEARCH} Search YT: " --color=prompt:magenta --header "${ICON_INFO} Type keyword and press ENTER (for history/autocomplete) or CTRL-E (for exact search)" --expect=ctrl-e) || true )"
-     key="$(echo "$fzf_output" | sed -n '2p')"
+     album_query=""
+     while true; do
+       if ! fzf_output="$(tac "$HOME/.cache/keroro-search/history/search_history.txt" 2>/dev/null | sed 's/+/ /g' | awk '!seen[$0]++' | fzf --layout=reverse --ansi --cycle --print-query --prompt="${ICON_SEARCH} Search YT: " --color=prompt:magenta --header "${ICON_INFO} Type keyword and press ENTER (for history/autocomplete) or CTRL-E (for exact search)" --expect=ctrl-e --query="$album_query")"; then
+         continue 2
+       fi
+       key="$(echo "$fzf_output" | sed -n '2p')"
 
-     if [[ "$key" == "ctrl-e" ]]; then
-        # User pressed ctrl-e for exact search, use the query (first line)
-        P="$(echo "$fzf_output" | head -n 1)"
-     else
-        # User pressed Enter, use the selection (last line)
-        P="$(echo "$fzf_output" | tail -n 1)"
-     fi
-     if [[ -z "$P" ]];
-      then empty_query;
-     else
-      P_for_history=${P// /+}
-      if [ -f "$HOME/.cache/keroro-search/history/search_history.txt" ]; then
-        grep -Fxv "${P_for_history}" "$HOME/.cache/keroro-search/history/search_history.txt" > "$HOME/.cache/keroro-search/history/search_history.tmp" || true
-        mv "$HOME/.cache/keroro-search/history/search_history.tmp" "$HOME/.cache/keroro-search/history/search_history.txt"
-      fi
-      echo "$P_for_history" >> "$HOME/.cache/keroro-search/history/search_history.txt"
+       if [[ "$key" == "ctrl-e" ]]; then
+         # User pressed ctrl-e for exact search, use the query (first line)
+         P="$(echo "$fzf_output" | head -n 1)"
+       else
+         # User pressed Enter, use the selection (last line)
+         P="$(echo "$fzf_output" | tail -n 1)"
+       fi
+       if [[ -z "$P" ]]; then
+         empty_query
+         continue 2
+       fi
+       P_for_history=${P// /+}
+       if [ -f "$HOME/.cache/keroro-search/history/search_history.txt" ]; then
+         grep -Fxv "${P_for_history}" "$HOME/.cache/keroro-search/history/search_history.txt" > "$HOME/.cache/keroro-search/history/search_history.tmp" || true
+         mv "$HOME/.cache/keroro-search/history/search_history.tmp" "$HOME/.cache/keroro-search/history/search_history.txt"
+       fi
+       echo "$P_for_history" >> "$HOME/.cache/keroro-search/history/search_history.txt"
 
-      P=${P// /+};
-      
-      # Prompt user to select between Video, Playlist, or Channel search
-      search_type_prompt="$(echo -e "${Cyan}${ICON_SELECT_VIDEO}${normal} Search for Videos\n${Cyan}${ICON_PLAYLIST}${normal} Search for Playlists\n${Cyan}${ICON_CHANNEL}${normal} Search for Channels\n${Red}${ICON_MAIN_MENU}${normal} Back to Main Menu"| run_fzf "Select Search Type ")"
+       album_query="$P"
+       P=${P// /+}
 
-      if [[ -z "$search_type_prompt" ]] || [[ "$search_type_prompt" == *"Back to Main Menu"* ]]; then
-          clear
-          continue
-      fi
+       while true; do
+         if ! search_type_prompt="$(echo -e "${Cyan}${ICON_SELECT_VIDEO}${normal} Search for Videos\n${Cyan}${ICON_PLAYLIST}${normal} Search for Playlists\n${Cyan}${ICON_PLAY_AUDIO}${normal} Search for Albums\n${Cyan}${ICON_CHANNEL}${normal} Search for Channels\n${Red}${ICON_MAIN_MENU}${normal} Back to Main Menu"| run_fzf "Select Search Type ")"; then
+             break
+         fi
 
-if [[ "$search_type_prompt" == *"Search for Playlists"* ]]; then
+         if [[ "$search_type_prompt" == *"Back to Main Menu"* ]]; then
+             continue 3
+         fi
+         if [[ "$search_type_prompt" == *"Search for Albums"* ]]; then
+             select_album "$album_query"
+         else
+             break 2
+         fi
+       done
+     done
+
+      if [[ "$search_type_prompt" == *"Search for Playlists"* ]]; then
           FILTER="&sp=EgIQAw%3D%3D"
           FILT_PROMPT="Search for playlist"
       elif [[ "$search_type_prompt" == *"Search for Channels"* ]]; then
@@ -1999,63 +2181,22 @@ if [[ "$search_type_prompt" == *"Search for Playlists"* ]]; then
           FILT_PROMPT="Search"
       fi
 
-      if [[ "$FILT_PROMPT" == *"Search for playlist"* ]]; then
-        # Logic for searching for and then browsing a playlist
-        ITEM=1;
-        ITEM0=1;
-        FEED="/results?search_query=$P$FILTER"
-        get_feed_json; # This gets the list of playlists
-        get_data;      # This parses them
+      if [[ "$FILT_PROMPT" == "Search for playlist" ]]; then
+            ITEM=1
+            ITEM0=1
+            FEED="/results?search_query=$P$FILTER"
+            get_feed_json
+            get_data
 
-        fzf_header="$ICON_PLAYLIST Select a playlist to browse"
-        select_video # Use select_video to pick a playlist from the search results
-
-        if [[ "$TITLE" != "Abort Selection" ]]&&[[ "$TITLE" != "Next Page" ]]&&[[ "$TITLE" != "Previous Page" ]]; then
-            # Extract playlist ID and title from the selection
-            # The playlist ID is in the 'play_now' url, and title is in 'TITLE'
+            fzf_header="$ICON_PLAYLIST Select a playlist to browse"
+            select_video
+            if [[ "$TITLE" == "Abort Selection" || "$TITLE" == "Next Page" || "$TITLE" == "Previous Page" ]]; then
+                continue
+            fi
             selected_playlist_id=$(echo "$play_now" | sed 's/.*list=//')
             selected_playlist_title=$TITLE
             selected_playlist_thumb_path="$notification_img"
-
-            # Now, use the same logic as the 't' block to browse *inside* the playlist
-            generic_cache_file="$HOME/.cache/keroro-search/json/video_search.json"
-            big_loop=1;
-            ITEM=1;
-            ITEM0=1;
-            FEED="/playlist?list=$selected_playlist_id";
-
-            while [ $big_loop -eq 1 ]; do
-               fzf_header="$ICON_PLAYLIST Playlist: $selected_playlist_title | Videos $ITEM to $(($ITEM + $(($LIST_LENGTH - 1))))";
-
-               # Use a unique cache file for each page
-               video_cache_file="$HOME/.cache/keroro-search/json/playlist-${selected_playlist_id}-p${ITEM}.json"
-
-               if [ -f "$video_cache_file" ] && [ ! -s "$video_cache_file" ]; then
-                   rm "$video_cache_file"
-               fi
-
-               if [ -f "$video_cache_file" ]; then
-                   echo -e "${Gray}Loading playlist page from cache...${normal}";
-                   cp "$video_cache_file" "$generic_cache_file"
-               else
-                   echo -e "${Gray}Fetching playlist page, creating cache...${normal}";
-                   get_playlist_videos_json;
-                   if [ -s "$generic_cache_file" ]; then
-                       cp "$generic_cache_file" "$video_cache_file"
-                   fi
-               fi
-
-               get_data;
-
-               small_loop=1;
-               while [ $small_loop -eq 1 ];
-               do select_video ;
-                if [[ "$TITLE" == "Next Page" ]]||[[ "$TITLE" == "Previous Page" ]];then small_loop=0;fi;
-                if [[ "$TITLE" == "Abort Selection" ]];then small_loop=0;big_loop=0;fi;
-                if [[ "$TITLE" != "Abort Selection" ]]&&[[ "$TITLE" != "Next Page" ]]&&[[ "$TITLE" != "Previous Page" ]];then select_action;fi;
-               done;
-            done;
-        fi
+        browse_selected_playlist
       elif [[ "$FILT_PROMPT" == *"Search for channel"* ]]; then
         # Logic for searching for channels and selecting one to browse
         repeat_channel_search=1;
@@ -2148,7 +2289,6 @@ if [[ "$search_type_prompt" == *"Search for Playlists"* ]]; then
          done;
         done;
       fi;
-     fi;
      clear;
   ;;
   "r") clear;

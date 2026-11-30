@@ -1,6 +1,6 @@
 # keroro-search
 
-A fast, terminal-first YouTube client built with `bash`, `fzf`, `yt-dlp`, and `mpv`. Search for videos, playlists, or channels, browse subscription feeds, and stream content with inline thumbnail previews right inside your terminal.
+A fast, terminal-first YouTube client built with `bash`, `fzf`, `yt-dlp`, and `mpv`. Search for videos, playlists, albums, or channels, browse subscription feeds, and stream content with inline thumbnail previews right inside your terminal.
 
 <img width="1536" height="1024" alt="Keroro_search" src="https://github.com/user-attachments/assets/b391ed16-e3b0-4140-8027-493f0ab603f5" />
 
@@ -12,6 +12,7 @@ A fast, terminal-first YouTube client built with `bash`, `fzf`, `yt-dlp`, and `m
 
 - **Terminal Thumbnail Previews**: Live image previews using `ueberzugpp`, `kitty` icat, `ueberzug`, or `chafa`.
 - **Search Videos, Playlists & Channels**: Search YouTube for videos (with duration filters and sort options), playlists, or specific channels.
+- **Album Search**: Search YouTube Music, browse artist discographies, and open album tracks. Results are cached and sorted newest first.
 - **Hardware-Friendly Playback**: Uses `mpv` and `yt-dlp` tuned for hardware acceleration (prefers VP9 and AVC/H.264 streams, avoiding CPU-heavy AV1 decoding).
 - **Stream Quality Control**: Select resolution limits (1080p, 720p, 480p, 360p, 144p) or audio-only mode.
 - **Send to FreeTube**: Open and send video links directly to FreeTube from the action menu.
@@ -39,6 +40,14 @@ python3 -c 'import yt_dlp'
 ```
 
 Install the Python package through your system package manager or a Python environment if this check fails. You must be signed in to YouTube in the browser selected by `PREF_BROWSER`.
+
+### Album Search Dependencies
+
+Album search requires `python3` and the separate `ytmusicapi` package. Install it through your system package manager or a Python environment, then check that `python3` can import it.
+
+```bash
+python3 -c 'import ytmusicapi'
+```
 
 ### yt-dlp Extraction Dependencies (Required)
 To bypass YouTube's bot detection, JS challenges, and stream throttling:
@@ -91,6 +100,7 @@ To resolve this:
 What `install.sh` does:
 - Copies `keroro-search.sh` as `~/.local/bin/keroro-search`
 - Copies the notification helper as `~/.local/bin/keroro-notifications.py`
+- Copies the album helper as `~/.local/bin/keroro-albums.py`
 - Installs the patched `ytdl_hook.lua` into `~/.config/mpv/scripts/`
 - Installs UI thumbnail assets into `~/.local/share/keroro-search/png/` and `~/.local/share/keroro-search/menu/`
 - Creates default config at `~/.config/keroro-search/keroro-search.conf` if not already present
@@ -105,13 +115,19 @@ keroro-search
 ### Main Menu Shortcuts
 
 - `n` – Browse YouTube Notifications
-- `s` – Search YouTube for a keyword/phrase (choose Videos, Playlists, or Channels)
+- `s` – Search for a keyword or phrase (choose Videos, Playlists, Albums, or Channels)
 - `c` – Browse subscribed channels from your local list
 - `h` – View watch history
 - `j` – View search history
 - `l` – View liked videos
 - `m` – Miscellaneous menu (preferences, updates, cache management)
 - `q` – Quit
+
+### Album Search and Audio Playback
+
+Album search initially shows up to 10 matches. Set `ALBUM_SEARCH_LIMIT` in the config to change that. Choose **Show all matching albums** to retrieve more results, **Browse artist discography** to pick an artist, or **Refresh results** to update the cache. Press Esc to return to the previous screen.
+
+**Play Best Audio** waits for comments to finish printing, then shows elapsed time and a progress bar in the terminal. Press `q` to stop playback.
 
 ### Notification Cache
 
