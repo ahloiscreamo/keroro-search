@@ -2,9 +2,9 @@
 
 A YouTube client for the terminal. It uses `fzf` for menus, `yt-dlp` for fetching and `mpv` for playback, with thumbnail previews. No Google API key needed.
 
-<img width="1536" height="1024" alt="keroro-search banner" src="https://github.com/user-attachments/assets/b391ed16-e3b0-4140-8027-493f0ab603f5" />
+<img width="1072" height="780" alt="keroro-search banner" src="screenshots/keroro-search-github.webp" />
 
-<img width="1920" height="1080" alt="keroro-search screenshot" src="https://github.com/user-attachments/assets/fe8d5825-fc42-40e1-a288-14c972dc1aa4" />
+<img width="1266" height="985" alt="keroro-search window" src="screenshots/window.webp" />
 
 ## Features
 
@@ -212,8 +212,8 @@ cp mpv/ytdl_hook.lua ~/.config/mpv/scripts/
 
 ## More screenshots
 
-<img width="1920" height="1080" alt="keroro-search screenshot" src="https://github.com/user-attachments/assets/ac9b9a6e-6eaf-4a9c-a064-2ed1f4b6cee3" />
-<img width="1920" height="1080" alt="keroro-search screenshot" src="https://github.com/user-attachments/assets/a141e26f-e643-4801-8338-9251f6a94d9e" />
+<img width="1978" height="1539" alt="keroro-search screenshot" src="screenshots/bottom01.webp" />
+<img width="1978" height="1539" alt="keroro-search screenshot" src="screenshots/bottom02.webp" />
 
 ## License
 

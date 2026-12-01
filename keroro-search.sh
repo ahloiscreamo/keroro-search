@@ -232,7 +232,7 @@ function run_fzf() {
 
   PREF_SELECTOR="fzf --ansi --cycle --print-query --preview-window=0 --reverse --tiebreak=begin --border=rounded +m --info=hidden --header-first --prompt=";
  else
-  notify 9000 "$SHARE_DIR"/keroro-search.png "Exiting keroro-search"
+  notify 9000 "$SHARE_DIR"/freetube.png "Exiting keroro-search"
   echo -e "\e[31mConfigurations not loaded correctly.Please make sure that:\n- You have installed the script correctly using the install.sh.\n- All the variables have assigned acceptable values.$normal"
   exit
  fi
@@ -363,7 +363,7 @@ function new_subscription ()
    repeat_channel_search=0;
    # don't write bogus null IDs into subscriptions.txt
    if [[ -z "$SUB_URL" || "$SUB_URL" == "null" ]]; then
-     notify $NOTIFICATION_DURATION "$SHARE_DIR"/keroro-search.png "❌ Missing channel ID for $NAME";
+     notify $NOTIFICATION_DURATION "$SHARE_DIR"/freetube.png "❌ Missing channel ID for $NAME";
      continue
    fi
    echo -e " ${Green}You will subscribe to this channel:\n${Yellow}$NAME${normal}\nProceed?(Y/y)"; read -N 1 pr;echo -e "\n";
@@ -391,7 +391,7 @@ function channel_feed ()
 {
   if [[ -z "$P" || "$P" == "null" ]]; then
     echo -e "${Red}Invalid channel ID ($P); can't load this channel feed.${normal}"
-    notify $NOTIFICATION_DURATION "$SHARE_DIR"/keroro-search.png "❌ Invalid channel ID for ${channel_name:-channel}"
+    notify $NOTIFICATION_DURATION "$SHARE_DIR"/freetube.png "❌ Invalid channel ID for ${channel_name:-channel}"
     sleep "$TERMINAL_MESSAGE_DURATION"
     return 1
   fi
@@ -423,8 +423,8 @@ function like_video ()
   if [[ $alv == Y ]] || [[ $alv == y ]];
   then if [[ -z "$(grep -F "$LIKE" $HOME/.cache/keroro-search/history/liked.txt)" ]];
    then echo "$(grep -F "$LIKE" $HOME/.cache/keroro-search/history/watch_history.txt|head -1)" >> $HOME/.cache/keroro-search/history/liked.txt;
-    notify $NOTIFICATION_DURATION "$SHARE_DIR"/keroro-search.png "❤️ Video added to Liked Videos.";
-   else notify $NOTIFICATION_DURATION "$SHARE_DIR"/keroro-search.png "❤️ Video already added to Liked Videos.";
+    notify $NOTIFICATION_DURATION "$SHARE_DIR"/freetube.png "❤️ Video added to Liked Videos.";
+   else notify $NOTIFICATION_DURATION "$SHARE_DIR"/freetube.png "❤️ Video already added to Liked Videos.";
    fi;
   fi;alv="";
  fi;
@@ -626,7 +626,7 @@ function misc_menu ()
         echo -e "${Red}${bold}Unsubscribe from this channel:\n"${Yellow}$U"${normal}\nProceed? (Y/y))";
          read -N 1 uc;echo -e "\n";
          if [[ $uc == Y ]] || [[ $uc == y ]];
-         then notification_img=""$SHARE_DIR"/keroro-search.png";
+         then notification_img=""$SHARE_DIR"/freetube.png";
           grep -vF "$U" $HOME/.cache/keroro-search/subscriptions/subscriptions.txt > $HOME/.cache/keroro-search/subscriptions/subscriptions.tmp && mv $HOME/.cache/keroro-search/subscriptions/subscriptions.tmp $HOME/.cache/keroro-search/subscriptions/subscriptions.txt;
           echo -e "${Green}${bold}Unsubscribed from $U ]${normal}";
           notify $NOTIFICATION_DURATION "$notification_img" "You have unsubscribed from $U";
@@ -640,21 +640,21 @@ function misc_menu ()
       read -N 1 cwh;echo -e "\n";
       if [[ $cwh == Y ]] || [[ $cwh == y ]];
       then cat /dev/null > $HOME/.cache/keroro-search/history/watch_history.txt;
-       notify $NOTIFICATION_DURATION "$SHARE_DIR"/keroro-search.png "Watch history cleared.";
+       notify $NOTIFICATION_DURATION "$SHARE_DIR"/freetube.png "Watch history cleared.";
       fi;cwh="";
    ;;
    "S") clear;echo -e "${Green}Clear ${Yellow}${bold}search history?${normal}(Y/y))";
       read -N 1 csh;echo -e "\n";
       if [[ $csh == Y ]] || [[ $csh == y ]];
       then cat /dev/null > $HOME/.cache/keroro-search/history/search_history.txt;
-      notify $NOTIFICATION_DURATION "$SHARE_DIR"/keroro-search.png "Search history cleared.";
+      notify $NOTIFICATION_DURATION "$SHARE_DIR"/freetube.png "Search history cleared.";
       fi;csh="";
    ;;
    "T") clear;echo -e "${Green}Clear ${Yellow}${bold}thumbnail cache?${normal}(Y/y))";
        read -N 1 ctc;echo -e "\n";
        if [[ $ctc == Y ]] || [[ $ctc == y ]];
        then gio trash $HOME/.cache/keroro-search/jpg/*.jpg 2>/dev/null || mv $HOME/.cache/keroro-search/jpg/* $HOME/.local/share/Trash/files/
-       notify $NOTIFICATION_DURATION "$SHARE_DIR"/keroro-search.png "Thumbnail cache cleared.";
+       notify $NOTIFICATION_DURATION "$SHARE_DIR"/freetube.png "Thumbnail cache cleared.";
        fi;ctc="";
    ;;
    "f") clear;
@@ -662,9 +662,9 @@ function misc_menu ()
        feed_cache="$HOME/.cache/keroro-search/json/feed-_feed_subscriptions.json"
        if [ -f "$feed_cache" ]; then
            rm "$feed_cache"
-           notify $NOTIFICATION_DURATION "$SHARE_DIR"/keroro-search.png "Subscription feed cache cleared."
+           notify $NOTIFICATION_DURATION "$SHARE_DIR"/freetube.png "Subscription feed cache cleared."
        else
-           notify $NOTIFICATION_DURATION "$SHARE_DIR"/keroro-search.png "No subscription feed cache found."
+           notify $NOTIFICATION_DURATION "$SHARE_DIR"/freetube.png "No subscription feed cache found."
        fi
    ;;
    "y") clear;
@@ -672,16 +672,16 @@ function misc_menu ()
        algorithm_cache="$HOME/.cache/keroro-search/json/feed-algorithm.json"
        if [ -f "$algorithm_cache" ]; then
            rm "$algorithm_cache"
-           notify $NOTIFICATION_DURATION "$SHARE_DIR"/keroro-search.png "Algorithm feed cache cleared."
+           notify $NOTIFICATION_DURATION "$SHARE_DIR"/freetube.png "Algorithm feed cache cleared."
        else
-           notify $NOTIFICATION_DURATION "$SHARE_DIR"/keroro-search.png "No algorithm feed cache found."
+           notify $NOTIFICATION_DURATION "$SHARE_DIR"/freetube.png "No algorithm feed cache found."
        fi
    ;;
    "N") clear;
        if refresh_notifications_cache; then
-           notify $NOTIFICATION_DURATION "$SHARE_DIR"/keroro-search.png "Notifications refreshed."
+           notify $NOTIFICATION_DURATION "$SHARE_DIR"/freetube.png "Notifications refreshed."
        else
-           notify $NOTIFICATION_DURATION "$SHARE_DIR"/keroro-search.png "Could not refresh notifications; previous cache kept."
+           notify $NOTIFICATION_DURATION "$SHARE_DIR"/freetube.png "Could not refresh notifications; previous cache kept."
            echo -e "${Red}Could not refresh notifications. Press any key to continue.${normal}"
            read -N 1 -s
        fi
@@ -700,9 +700,9 @@ function misc_menu ()
            cleared=1
        fi
        if [ $cleared -eq 1 ]; then
-           notify $NOTIFICATION_DURATION "$SHARE_DIR"/keroro-search.png "Playlist caches cleared."
+           notify $NOTIFICATION_DURATION "$SHARE_DIR"/freetube.png "Playlist caches cleared."
        else
-           notify $NOTIFICATION_DURATION "$SHARE_DIR"/keroro-search.png "No playlist caches found."
+           notify $NOTIFICATION_DURATION "$SHARE_DIR"/freetube.png "No playlist caches found."
        fi
    ;;
    "s") clear;
@@ -710,9 +710,9 @@ function misc_menu ()
        search_cache_pattern="$HOME/.cache/keroro-search/json/search-*.json"
        if ls $search_cache_pattern 1> /dev/null 2>&1; then
            rm $search_cache_pattern
-           notify $NOTIFICATION_DURATION "$SHARE_DIR"/keroro-search.png "Search caches cleared."
+           notify $NOTIFICATION_DURATION "$SHARE_DIR"/freetube.png "Search caches cleared."
        else
-           notify $NOTIFICATION_DURATION "$SHARE_DIR"/keroro-search.png "No search caches found."
+           notify $NOTIFICATION_DURATION "$SHARE_DIR"/freetube.png "No search caches found."
        fi
    ;;
    "l") clear;like_video;
@@ -722,7 +722,7 @@ function misc_menu ()
       else echo -e "${Red}${bold}Unlike video\n${Yellow}"$UNLIKE"?${normal}\n(Y/y))";
        read -N 1 uv;echo -e "\n";
        if [[ $uv == Y ]] || [[ $uv == y ]];
-       then notification_img=""$SHARE_DIR"/keroro-search.png";
+       then notification_img=""$SHARE_DIR"/freetube.png";
         #UNLIKE="$(echo "$UNLIKE"|awk '{print $1}'|sed 's/^.*\///')";
         sed -i "/$UNLIKE/d" $HOME/.cache/keroro-search/history/liked.txt;
         notify $NOTIFICATION_DURATION "$notification_img" "❌ You have unliked $UNLIKE";
@@ -823,8 +823,26 @@ function draw_preview {
   then
    kitty icat  --transfer-mode file --place $3x$4@$1x$2 --scale-up   "$5"
   else
-#   kitty icat --transfer-mode=file --use-window-size $(($3-5)),$(($3/2)),480,360 --unicode-placeholder --align=left --scale-up "$5" 2>/dev/null
-   kitty icat --clear --transfer-mode=memory --unicode-placeholder --stdin=no --align=left --place="$3x$4@0x0" "$5" | sed '$d' | sed $'$s/$/\e[m/'
+   kitty icat --clear --transfer-mode=stream --unicode-placeholder --stdin=no \
+    --align=left --place="$3x$4@0x0" "$5" |
+    LC_ALL=C awk -v width="$3" -v pixel=$'\U0010EEEE' '
+      {
+        gsub(/\r|\033[78]|\033\[[0-9;]*[CH]/, "")
+        row = $0
+        columns = gsub(pixel, "", row)
+        if (columns) {
+          left = int((width - columns) / 2)
+          if (found_image) print previous_row
+          previous_row = sprintf("%s%*s%s", prefix, (left > 0 ? left : 0), "", $0)
+          prefix = ""
+          found_image = 1
+        } else if (!found_image) {
+          prefix = prefix $0
+        }
+      }
+      END {
+        if (found_image) printf "%s\033[m\n", previous_row
+      }'
   fi
  fi
 # if [[ "$IMAGE_SUPPORT" == "kitty" ]];then kitty icat  --transfer-mode file --place $3x$4@$1x$2 --scale-up --unicode-placeholder  "$5";fi;
@@ -1151,7 +1169,7 @@ function select_video ()
  if [[ "$TITLE" == "Previous Page" ]];then draw_preview 1 1 $FZF_PREVIEW_COLUMNS $hght "$SHARE_DIR"/previous.png;\
  elif [[ "$TITLE" == "Next Page" ]];then draw_preview 1 1 $FZF_PREVIEW_COLUMNS $hght "$SHARE_DIR"/next.png;\
  elif [[ "$TITLE" == "Abort Selection" ]];then draw_preview 1 1 $FZF_PREVIEW_COLUMNS $hght "$SHARE_DIR"/abort.png;\
- elif [[ "$TITLE" == "Refresh Notifications" ]];then draw_preview 1 1 $FZF_PREVIEW_COLUMNS $hght "$SHARE_DIR"/keroro-search.png;\
+ elif [[ "$TITLE" == "Refresh Notifications" ]];then draw_preview 1 1 $FZF_PREVIEW_COLUMNS $hght "$SHARE_DIR"/notification.png;\
  else \
   img_path="$HOME/.cache/keroro-search/jpg/img-""$(sed -n "${i}p" $HOME/.cache/keroro-search/search/video/ids.txt)"".jpg";\
   if [ -f "$img_path" ]; then \
@@ -1238,7 +1256,7 @@ function download_video ()
   cd ;
   return 1;
  fi;
- notify $NOTIFICATION_DURATION "$SHARE_DIR"/keroro-search.png "Video Downloading of $TITLE is now complete.";
+ notify $NOTIFICATION_DURATION "$SHARE_DIR"/freetube.png "Video Downloading of $TITLE is now complete.";
  echo -e "${Green}Video Downloading of${Yellow}${bold} $TITLE ${Green}is now complete.${normal}";
  sleep $TERMINAL_MESSAGE_DURATION;
  cd ;
@@ -1256,7 +1274,7 @@ function download_audio ()
   cd ;
   return 1;
  fi;
- notify $NOTIFICATION_DURATION "$SHARE_DIR"/keroro-search.png "Audio Downloading of $TITLE is now complete.";
+ notify $NOTIFICATION_DURATION "$SHARE_DIR"/freetube.png "Audio Downloading of $TITLE is now complete.";
  echo -e "${Green}Audio Downloading of${Yellow}${bold} $TITLE ${Green}is now complete.${normal}";
  sleep $TERMINAL_MESSAGE_DURATION;
  cd ;
@@ -1484,8 +1502,8 @@ ACTION="$(echo -e "$menu_options"|run_fzf "Select action ")" || ACTION=""
   *"Like Video"*) clear;
    if [[ -z "$(grep "$play_now" $HOME/.cache/keroro-search/history/liked.txt)" ]];
    then echo "$channel_id"" ""$channel_name"" ""$play_now"" ""$TITLE">>$HOME/.cache/keroro-search/history/liked.txt;
-   notify $NOTIFICATION_DURATION "$SHARE_DIR"/keroro-search.png "❤️ Video added to Liked Videos.";
-   else notify $NOTIFICATION_DURATION "$SHARE_DIR"/keroro-search.png "❤️ Video already added to Liked Videos.";
+   notify $NOTIFICATION_DURATION "$SHARE_DIR"/freetube.png "❤️ Video added to Liked Videos.";
+   else notify $NOTIFICATION_DURATION "$SHARE_DIR"/freetube.png "❤️ Video already added to Liked Videos.";
    fi;
   ;;
   *"Refresh Playlist Cache"*)
@@ -1495,9 +1513,9 @@ ACTION="$(echo -e "$menu_options"|run_fzf "Select action ")" || ACTION=""
       # Check if any files match the pattern before trying to delete
       if ls $cache_files_pattern 1> /dev/null 2>&1; then
         rm $cache_files_pattern
-        notify $NOTIFICATION_DURATION "$SHARE_DIR"/keroro-search.png "Cache cleared. Re-open playlist to refresh."
+        notify $NOTIFICATION_DURATION "$SHARE_DIR"/freetube.png "Cache cleared. Re-open playlist to refresh."
       else
-        notify $NOTIFICATION_DURATION "$SHARE_DIR"/keroro-search.png "No cache found for this playlist."
+        notify $NOTIFICATION_DURATION "$SHARE_DIR"/freetube.png "No cache found for this playlist."
       fi
       ;;
   *"Refresh Search Cache"*)
@@ -1505,18 +1523,18 @@ ACTION="$(echo -e "$menu_options"|run_fzf "Select action ")" || ACTION=""
       search_cache=$(get_search_cache_path)
       if [ -f "$search_cache" ]; then
           rm "$search_cache"
-          notify $NOTIFICATION_DURATION "$SHARE_DIR"/keroro-search.png "Search cache cleared. Re-search to refresh."
+          notify $NOTIFICATION_DURATION "$SHARE_DIR"/freetube.png "Search cache cleared. Re-search to refresh."
       else
-          notify $NOTIFICATION_DURATION "$SHARE_DIR"/keroro-search.png "No search cache found."
+          notify $NOTIFICATION_DURATION "$SHARE_DIR"/freetube.png "No search cache found."
       fi
       ;;
   *"Refresh Subscription Feed Cache"*) 
       feed_cache=$(get_feed_cache_path)
       if [ -f "$feed_cache" ]; then
           rm "$feed_cache"
-          notify $NOTIFICATION_DURATION "$SHARE_DIR"/keroro-search.png "Subscription feed cache cleared. Re-open feed to refresh."
+          notify $NOTIFICATION_DURATION "$SHARE_DIR"/freetube.png "Subscription feed cache cleared. Re-open feed to refresh."
       else
-          notify $NOTIFICATION_DURATION "$SHARE_DIR"/keroro-search.png "No subscription feed cache found."
+          notify $NOTIFICATION_DURATION "$SHARE_DIR"/freetube.png "No subscription feed cache found."
       fi
       ;;
   *"Refresh Notifications"*)
@@ -1527,9 +1545,9 @@ ACTION="$(echo -e "$menu_options"|run_fzf "Select action ")" || ACTION=""
       algorithm_cache=$(get_algorithm_cache_path)
       if [ -f "$algorithm_cache" ]; then
           rm "$algorithm_cache"
-          notify $NOTIFICATION_DURATION "$SHARE_DIR"/keroro-search.png "Algorithm feed cache cleared. Re-open feed to refresh."
+          notify $NOTIFICATION_DURATION "$SHARE_DIR"/freetube.png "Algorithm feed cache cleared. Re-open feed to refresh."
       else
-          notify $NOTIFICATION_DURATION "$SHARE_DIR"/keroro-search.png "No algorithm feed cache found."
+          notify $NOTIFICATION_DURATION "$SHARE_DIR"/freetube.png "No algorithm feed cache found."
       fi
       ;;
   *"Play Playlist (from here)"*)
@@ -1575,12 +1593,12 @@ ACTION="$(echo -e "$menu_options"|run_fzf "Select action ")" || ACTION=""
           fi
 
           if [[ $already_saved -eq 1 ]]; then
-               notify $NOTIFICATION_DURATION "$SHARE_DIR"/keroro-search.png "Playlist already saved (thumbnail updated)."
+               notify $NOTIFICATION_DURATION "$SHARE_DIR"/freetube.png "Playlist already saved (thumbnail updated)."
           else
-               notify $NOTIFICATION_DURATION "$SHARE_DIR"/keroro-search.png "Playlist saved to 'Your Playlists'."
+               notify $NOTIFICATION_DURATION "$SHARE_DIR"/freetube.png "Playlist saved to 'Your Playlists'."
           fi
       else
-          notify $NOTIFICATION_DURATION "$SHARE_DIR"/keroro-search.png "Could not save playlist (missing ID or Title)."
+          notify $NOTIFICATION_DURATION "$SHARE_DIR"/freetube.png "Could not save playlist (missing ID or Title)."
       fi
       ;;
   *"Browse Feed of channel"*) clear;db="c"; P="$channel_id";
@@ -1590,7 +1608,7 @@ ACTION="$(echo -e "$menu_options"|run_fzf "Select action ")" || ACTION=""
     if [[ -n "$channel_id" && "$channel_id" != "null" ]] && [[ -n "$(grep -F "$channel_id" "$HOME/.cache/keroro-search/subscriptions/subscriptions.txt")" ]];
     then notify $NOTIFICATION_DURATION "$HOME/.cache/keroro-search/subscriptions/jpg/$channel_id.jpg" "You are already subscribed to $channel_name ";
     elif [[ -z "$channel_name" || "$channel_name" == "null" ]]; then
-      notify $NOTIFICATION_DURATION "$SHARE_DIR"/keroro-search.png "❌ You cannot subscribe to this channel (null)";
+      notify $NOTIFICATION_DURATION "$SHARE_DIR"/freetube.png "❌ You cannot subscribe to this channel (null)";
     else
       C=${channel_name// /+};C=${C//\'/%27};
       echo -e "${Gray}Downloading data of $channel_name${normal}${Green} channel...${normal}";
@@ -1617,7 +1635,7 @@ ACTION="$(echo -e "$menu_options"|run_fzf "Select action ")" || ACTION=""
       fi
 
       if [[ -z "$channel_id" || "$channel_id" == "null" ]]; then
-          notify $NOTIFICATION_DURATION "$SHARE_DIR"/keroro-search.png "❌ Could not find channel ID for $channel_name";
+          notify $NOTIFICATION_DURATION "$SHARE_DIR"/freetube.png "❌ Could not find channel ID for $channel_name";
       elif [[ -n "$(grep -F "$channel_id" "$HOME/.cache/keroro-search/subscriptions/subscriptions.txt")" ]]; then
           notify $NOTIFICATION_DURATION "$HOME/.cache/keroro-search/subscriptions/jpg/$channel_id.jpg" "You are already subscribed to $channel_name ";
       else
@@ -1639,11 +1657,11 @@ ACTION="$(echo -e "$menu_options"|run_fzf "Select action ")" || ACTION=""
       fi;
     fi;
   ;;
-  *"Open in browser"*)clear;notify $NOTIFICATION_DURATION "$SHARE_DIR"/keroro-search.png "🌐 Opening video in browser..."& $LINK_BROWSER "$play_now";
+  *"Open in browser"*)clear;notify $NOTIFICATION_DURATION "$SHARE_DIR"/freetube.png "🌐 Opening video in browser..."& $LINK_BROWSER "$play_now";
   ;;
-  *"Send to FreeTube"*) clear; freetube "$play_now" >/dev/null 2>&1 & disown; notify $NOTIFICATION_DURATION "$SHARE_DIR"/keroro-search.png "📺 Sent to FreeTube.";
+  *"Send to FreeTube"*) clear; freetube "$play_now" >/dev/null 2>&1 & disown; notify $NOTIFICATION_DURATION "$SHARE_DIR"/freetube.png "📺 Sent to FreeTube.";
   ;;
-  *"Copy link"*) clear; copy_to_clipboard "$play_now" && notify $NOTIFICATION_DURATION "$SHARE_DIR"/keroro-search.png "🔗 Link copied to clipboard.";
+  *"Copy link"*) clear; copy_to_clipboard "$play_now" && notify $NOTIFICATION_DURATION "$SHARE_DIR"/freetube.png "🔗 Link copied to clipboard.";
   ;;
   *"Back to Main Menu"*) clear; exec "$0"; # Restart the script
   ;;
@@ -1860,7 +1878,7 @@ do fzf_output=$(echo -e "${Yellow}${bold}┃ ╻ ┏━╸ ┏━┓ ┏━┓ �
         fi;
     done;
     img_path="$HOME/.local/share/keroro-search/menu/${char}.png";
-    if [[ "$char" == "n" ]] && [[ ! -f "$img_path" ]]; then img_path="$SHARE_DIR/keroro-search.png"; fi;
+    if [[ "$char" == "n" ]] && [[ ! -f "$img_path" ]]; then img_path="$SHARE_DIR/freetube.png"; fi;
 
     if [[ "$IMAGE_SUPPORT" == "kitty" ]]; then clear_image; fi;
     if [[ "$IMAGE_SUPPORT" == "ueberz"* ]];then ll=0; while [ $ll -le $hght ];do echo "";((ll++));done;fi;
@@ -2399,7 +2417,7 @@ do fzf_output=$(echo -e "${Yellow}${bold}┃ ╻ ┏━╸ ┏━┓ ┏━┓ �
               elif [ -f "$img_path" ]; then
                   draw_preview 1 1 $FZF_PREVIEW_COLUMNS $hght "$img_path";
               else
-                  draw_preview 1 1 $FZF_PREVIEW_COLUMNS $hght "$SHARE_DIR"/keroro-search.png;
+                  draw_preview 1 1 $FZF_PREVIEW_COLUMNS $hght "$SHARE_DIR"/freetube.png;
               fi;
 
               ll=1; echo -ne "\e[30m"; while [ $ll -le $FZF_PREVIEW_COLUMNS ];do echo -n -e "─";((ll++));done;echo -e "\e[m";
@@ -2485,7 +2503,7 @@ do fzf_output=$(echo -e "${Yellow}${bold}┃ ╻ ┏━╸ ┏━┓ ┏━┓ �
   ;;
   "m") clear;misc_menu;
   ;;
-  "q") notify $NOTIFICATION_DURATION "$SHARE_DIR"/keroro-search.png "Exited keroro-search";
+  "q") notify $NOTIFICATION_DURATION "$SHARE_DIR"/freetube.png "Exited keroro-search";
   ;;
   *)clear;echo -e "\n${Yellow}${bold}$db${normal} is an invalid key, please try again.\n";sleep $TERMINAL_MESSAGE_DURATION;
   ;;
