@@ -437,17 +437,26 @@ function import_subscriptions()
  if [[ $impsub == "Y" ]] || [[ $impsub == "y" ]];
  then  echo -e "${Gray}Downloading subscriptions data...${normal}";
   new_subs=subscriptions_$(date +%F).json;
-  yt-dlp --cookies-from-browser $PREF_BROWSER --flat-playlist -j "https://www.youtube.com/feed/channels">$HOME/.cache/keroro-search/json/$new_subs;
+  if ! yt-dlp --cookies-from-browser $PREF_BROWSER --flat-playlist -j "https://www.youtube.com/feed/channels">$HOME/.cache/keroro-search/json/$new_subs \
+     || ! jq -e -s 'any(.[]; (.id // "") != "")' $HOME/.cache/keroro-search/json/$new_subs >/dev/null 2>&1;
+  then
+   rm -f $HOME/.cache/keroro-search/json/$new_subs;
+   echo -e "${Red}Import failed or returned no channels. Your subscriptions were not changed.\nPress any key to continue.${normal}";
+   read -N 1 -s;clear;
+   return 1;
+  fi;
   echo -e "${Green}Download Complete.${normal}";
   jq -r '.id // empty' $HOME/.cache/keroro-search/json/$new_subs > $HOME/.cache/keroro-search/search/channels/channel_ids.txt;
   jq -r '.title // empty' $HOME/.cache/keroro-search/json/$new_subs > $HOME/.cache/keroro-search/search/channels/channel_names.txt;
   jq -r '(.thumbnails[1].url // .thumbnails[0].url // .avatar // empty)' $HOME/.cache/keroro-search/json/$new_subs > $HOME/.cache/keroro-search/search/channels/image_urls.txt;
   cat /dev/null>$HOME/.cache/keroro-search/search/channels/thumbnails.txt;
-  cp $HOME/.cache/keroro-search/subscriptions/subscriptions.txt $HOME/.cache/keroro-search/subscriptions/subscriptions-$(date +%F).bak.txt;
-  cat /dev/null>$HOME/.cache/keroro-search/subscriptions/subscriptions.txt;
+  # Build the new list separately; replace the old one only after it is complete.
+  local subs_file="$HOME/.cache/keroro-search/subscriptions/subscriptions.txt"
+  local backup_file="$HOME/.cache/keroro-search/subscriptions/subscriptions-$(date +%F_%H%M%S).bak.txt"
+  cat /dev/null>"$subs_file.tmp";
   i=1;
   while [ $i -le $(cat $HOME/.cache/keroro-search/search/channels/channel_ids.txt|wc -l) ];
-  do echo "$(sed -n "${i}p" $HOME/.cache/keroro-search/search/channels/channel_ids.txt) $(sed -n "${i}p" $HOME/.cache/keroro-search/search/channels/channel_names.txt)">>$HOME/.cache/keroro-search/subscriptions/subscriptions.txt;
+  do echo "$(sed -n "${i}p" $HOME/.cache/keroro-search/search/channels/channel_ids.txt) $(sed -n "${i}p" $HOME/.cache/keroro-search/search/channels/channel_names.txt)">>"$subs_file.tmp";
    img_path="$HOME/.cache/keroro-search/subscriptions/jpg/$(sed -n "${i}p" $HOME/.cache/keroro-search/search/channels/channel_ids.txt).jpg";
    if [ ! -f  "$img_path" ];
    then
@@ -461,10 +470,16 @@ function import_subscriptions()
    fi;
    ((i++));
   done;
+  if ! { cp "$subs_file" "$backup_file" && mv "$subs_file.tmp" "$subs_file"; };
+  then
+   echo -e "${Red}Could not save the new list. Press any key to continue.${normal}";
+   read -N 1 -s;clear;
+   return 1;
+  fi;
   echo -e "${Gray}Downloading thumbnails...${normal}";
   curl -s -K $HOME/.cache/keroro-search/search/channels/thumbnails.txt 2>/dev/null;
   echo -e "${Gray}Thumbnail download complete.${normal}";
-  echo -e "${Green}Your keroro-search subscriptions are now updated.\nA backup copy of your old subscriptions is kept in\n${Yellow}$HOME/.cache/keroro-search/subscriptions/subscriptions-$(date +%F).bak.txt${normal}\n${Green}Press any key to continue: ${normal}";
+  echo -e "${Green}Your keroro-search subscriptions are now updated.\nA backup copy of your old subscriptions is kept in\n${Yellow}$backup_file${normal}\n${Green}Press any key to continue: ${normal}";
   read -N 1  imp2;clear;mv $HOME/.cache/keroro-search/json/$new_subs $HOME/.local/share/Trash/files/;
  fi;
 }
@@ -1199,13 +1214,30 @@ function select_video ()
  PLAY="";
 }
 
+function enter_download_directory ()
+{
+ # Use an existing absolute path as is; otherwise treat it as relative to $HOME.
+ local dir="$DOWNLOAD_DIRECTORY"
+ if [[ "$dir" != /* ]] || [[ ! -d "$dir" ]]; then dir="$HOME/${dir#/}"; fi
+ if ! cd -- "$dir"; then
+   echo -e "${Red}Cannot open download directory: ${dir}${normal}"
+   sleep "$TERMINAL_MESSAGE_DURATION"
+   return 1
+ fi
+ echo -e "${Gray}Directory: ${dir}"
+}
+
 function download_video ()
 {
- cd "$HOME""$DOWNLOAD_DIRECTORY";
- echo -e "${Gray}Directory: ""$HOME""$DOWNLOAD_DIRECTORY";
+ enter_download_directory || return 1;
  echo -e "${Gray}Downloading $play_now${normal}...]";
  notify $NOTIFICATION_DURATION "$SHARE_DIR"/download.png "Video Downloading: $TITLE";
- yt-dlp "$play_now";
+ if ! yt-dlp "$play_now"; then
+  echo -e "${Red}Video download failed.${normal}";
+  sleep $TERMINAL_MESSAGE_DURATION;
+  cd ;
+  return 1;
+ fi;
  notify $NOTIFICATION_DURATION "$SHARE_DIR"/keroro-search.png "Video Downloading of $TITLE is now complete.";
  echo -e "${Green}Video Downloading of${Yellow}${bold} $TITLE ${Green}is now complete.${normal}";
  sleep $TERMINAL_MESSAGE_DURATION;
@@ -1215,11 +1247,15 @@ function download_video ()
 
 function download_audio ()
 {
- cd "$HOME""$DOWNLOAD_DIRECTORY";
- echo -e "${Gray}Directory: ""$HOME""$DOWNLOAD_DIRECTORY";
+ enter_download_directory || return 1;
  echo -e "${Gray}Downloading audio  of $play_now...${normal}";
  notify $NOTIFICATION_DURATION "$SHARE_DIR"/download.png "Audio Downloading: $TITLE";
- yt-dlp --extract-audio --audio-quality 0 --embed-thumbnail "$play_now";
+ if ! yt-dlp --extract-audio --audio-quality 0 --embed-thumbnail "$play_now"; then
+  echo -e "${Red}Audio download failed.${normal}";
+  sleep $TERMINAL_MESSAGE_DURATION;
+  cd ;
+  return 1;
+ fi;
  notify $NOTIFICATION_DURATION "$SHARE_DIR"/keroro-search.png "Audio Downloading of $TITLE is now complete.";
  echo -e "${Green}Audio Downloading of${Yellow}${bold} $TITLE ${Green}is now complete.${normal}";
  sleep $TERMINAL_MESSAGE_DURATION;
@@ -1441,9 +1477,9 @@ ACTION="$(echo -e "$menu_options"|run_fzf "Select action ")" || ACTION=""
    play_media "$(get_video_format 144)" "$play_now"
    kill "$LOAD_COMMENTS_PID" 2>/dev/null;play_now="";TITLE="";
   ;;
-  *"Download Video"*) clear;download_video;echo -e "\n${Green}Video Download complete.\n${normal}";
+  *"Download Video"*) clear;download_video && echo -e "\n${Green}Video Download complete.\n${normal}";
   ;;
-  *"Download Audio"*) clear;download_audio;echo -e "\n${Green}Audio Download complete.${normal}\n";
+  *"Download Audio"*) clear;download_audio && echo -e "\n${Green}Audio Download complete.${normal}\n";
   ;;
   *"Like Video"*) clear;
    if [[ -z "$(grep "$play_now" $HOME/.cache/keroro-search/history/liked.txt)" ]];
@@ -1609,9 +1645,9 @@ ACTION="$(echo -e "$menu_options"|run_fzf "Select action ")" || ACTION=""
   ;;
   *"Copy link"*) clear; copy_to_clipboard "$play_now" && notify $NOTIFICATION_DURATION "$SHARE_DIR"/keroro-search.png "🔗 Link copied to clipboard.";
   ;;
-  *"Back"*) clear; # No action needed, just return to select_video
-  ;;
   *"Back to Main Menu"*) clear; exec "$0"; # Restart the script
+  ;;
+  *"Back"*) clear; # No action needed, just return to select_video
   ;;
    "") clear; # User pressed ESC, go back to video list
    ;;
@@ -2077,13 +2113,17 @@ do fzf_output=$(echo -e "${Yellow}${bold}┃ ╻ ┏━╸ ┏━┓ ┏━┓ �
   "s") clear;
      album_query=""
      while true; do
-       if ! fzf_output="$(tac "$HOME/.cache/keroro-search/history/search_history.txt" 2>/dev/null | sed 's/+/ /g' | awk '!seen[$0]++' | fzf --layout=reverse --ansi --cycle --print-query --prompt="${ICON_SEARCH} Search YT: " --color=prompt:magenta --header "${ICON_INFO} Type keyword and press ENTER (for history/autocomplete) or CTRL-E (for exact search)" --expect=ctrl-e --query="$album_query")"; then
+       fzf_status=0
+       fzf_output="$(fzf --layout=reverse --ansi --cycle --print-query --prompt="${ICON_SEARCH} Search YT: " --color=prompt:magenta --header "${ICON_INFO} Type a keyword and press ENTER to search or CTRL-E to use the exact query" --expect=ctrl-e --query="$album_query" < <(
+         tac "$HOME/.cache/keroro-search/history/search_history.txt" 2>/dev/null | sed 's/+/ /g' | awk '!seen[$0]++'
+       ))" || fzf_status=$?
+       # fzf still prints the query when an accepted search has no history match.
+       if (( fzf_status != 0 && fzf_status != 1 )); then
          continue 2
        fi
        key="$(echo "$fzf_output" | sed -n '2p')"
 
-       if [[ "$key" == "ctrl-e" ]]; then
-         # User pressed ctrl-e for exact search, use the query (first line)
+       if [[ "$key" == "ctrl-e" || "$fzf_status" == 1 ]]; then
          P="$(echo "$fzf_output" | head -n 1)"
        else
          # User pressed Enter, use the selection (last line)
