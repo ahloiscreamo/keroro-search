@@ -5,7 +5,7 @@
 </p>
 
 <p align="center">
-  <img width="900" alt="keroro-search banner" src="screenshots/keroro-search-github.webp" />
+  <img width="640" alt="keroro-search banner" src="screenshots/keroro-search-github.webp" />
 </p>
 
 <img width="1266" height="985" alt="keroro-search window" src="screenshots/window.webp" />
