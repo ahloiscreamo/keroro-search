@@ -1,8 +1,12 @@
-# keroro-search
+<h1 align="center">keroro-search</h1>
 
-A YouTube client for the terminal. It uses `fzf` for menus, `yt-dlp` for fetching and `mpv` for playback, with thumbnail previews. No Google API key needed.
+<p align="center">
+  A YouTube client for the terminal. It uses <code>fzf</code> for menus, <code>yt-dlp</code> for fetching and <code>mpv</code> for playback, with thumbnail previews. No Google API key needed.
+</p>
 
-<img width="1072" height="780" alt="keroro-search banner" src="screenshots/keroro-search-github.webp" />
+<p align="center">
+  <img width="900" alt="keroro-search banner" src="screenshots/keroro-search-github.webp" />
+</p>
 
 <img width="1266" height="985" alt="keroro-search window" src="screenshots/window.webp" />
 
