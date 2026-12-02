@@ -41,19 +41,12 @@ For YouTube playback with `yt-dlp`, you also need:
 | --- | --- |
 | Thumbnails | `kitty`, `chafa`, `ueberzug`, or `ueberzugpp` |
 | Thumbnails with `ueberzugpp` | a terminal with Sixel support, and ImageMagick |
-| Notifications menu | `python3` with the `yt_dlp` module |
-| Album search | `python3` with the `ytmusicapi` module |
+| Notifications menu | `yt-dlp` installed for Python 3 (e.g. via `pip`) |
+| Album search | `ytmusicapi` installed for Python 3 |
 | Desktop notifications | `notify-send` |
 | Copy link | `wl-copy` (Wayland), or `xclip` or `xsel` (X11) |
 | Send to FreeTube | `freetube` |
 | Default icons | a Nerd Font |
-
-The notifications menu needs the `yt_dlp` Python module. The `yt-dlp` command alone isn't enough. To check the Python modules:
-
-```sh
-python3 -c 'import yt_dlp'
-python3 -c 'import ytmusicapi'
-```
 
 ## Installation
 
@@ -169,7 +162,7 @@ Edit `~/.config/keroro-search/keroro-search.conf`, or press `m`, then `P`. The f
 | `PREF_EDITOR` | Editor used for this file |
 | `LIST_LENGTH` | Results per page (default: 30) |
 | `ALBUM_SEARCH_LIMIT` | Albums shown at first (default: 10) |
-| `DOWNLOAD_DIRECTORY` | An existing absolute path, or a folder inside your home directory. The default, `/Downloads`, means `~/Downloads` (unless `/Downloads` exists). Create the folder before downloading. |
+| `DOWNLOAD_DIRECTORY` | Where downloads go (usually `~/Downloads`) |
 | `COMMENTS_TOGGLE` | Show the description and comments during playback |
 | `USE_NERD_FONTS` | Use Nerd Font icons (`yes`) or emoji (`no`) |
 | `NOTIFICATION_ENABLED` | Turn desktop notifications on or off |
