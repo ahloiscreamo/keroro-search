@@ -2402,10 +2402,10 @@ do fzf_output=$(echo -e "${Yellow}${bold}┃ ╻ ┏━╸ ┏━┓ ┏━┓ �
           --preview-window=left,40% \
           --preview='
               hght=$(($FZF_PREVIEW_COLUMNS / 3));
-              line="{}";
-              clean_line=$(echo "$line" | sed "s/\x1b\[[0-9;]*m//g");
-              channel_id=$(echo "$clean_line" | cut -d" " -f1 | tr -d "\047");
-              channel_name=$(echo "$clean_line" | cut -d" " -f2-);
+              line={};
+              clean_line=$(printf "%s\n" "$line" | sed "s/\x1b\[[0-9;]*m//g");
+              channel_id=${clean_line%% *};
+              channel_name=${clean_line#* };
               img_path="$HOME/.cache/keroro-search/subscriptions/jpg/${channel_id}.jpg";
 
               if [[ "$IMAGE_SUPPORT" == "kitty" ]]; then clear_image; fi;
@@ -2421,7 +2421,14 @@ do fzf_output=$(echo -e "${Yellow}${bold}┃ ╻ ┏━╸ ┏━┓ ┏━┓ �
               fi;
 
               ll=1; echo -ne "\e[30m"; while [ $ll -le $FZF_PREVIEW_COLUMNS ];do echo -n -e "─";((ll++));done;echo -e "\e[m";
-              echo -e "\n\e[33m$(echo "$line" | cut -d" " -f2-)\e[m" | fold -w $FZF_PREVIEW_COLUMNS -s;
+              printf "\n";
+              printf "%s\n" "$channel_name" | fold -s -w "$FZF_PREVIEW_COLUMNS" |
+              while IFS= read -r title_line; do
+                  title_line=${title_line%"${title_line##*[![:space:]]}"};
+                  title_width=$(printf "%s\n" "$title_line" | wc -L);
+                  padding=$(( (FZF_PREVIEW_COLUMNS - title_width) / 2 ));
+                  printf "%*s\033[33m%s\033[m\n" "$((padding > 0 ? padding : 0))" "" "$title_line";
+              done;
           ' || true
         )";
         clear_image;
