@@ -103,12 +103,19 @@ function play_with_mpv () {
     fi
 }
 
-# Prefer VP9, then AVC1 at the requested height before trying lower heights.
-# Keep every fallback within the resolution limit and exclude AV1.
+# Match the requested short side for landscape and portrait video.
+# Prefer VP9, then AVC1, and keep all fallbacks within the limit.
 function get_video_format ()
 {
- local height="$1"
- printf '%s\n' "bv[height=$height][vcodec^=vp9]+ba/bv[height=$height][vcodec^=avc1]+ba/bv[height<=$height][vcodec^=vp9]+ba/bv[height<=$height][vcodec^=avc1]+ba/bv[height<=$height][vcodec!=?av01]+ba/b[height<=$height][vcodec!=?av01]"
+ local resolution="$1"
+ local landscape='[aspect_ratio>=?1]' portrait='[aspect_ratio<1]'
+ local exact_vp9="bv${landscape}[height=$resolution][vcodec^=vp9]+ba/bv${portrait}[width=$resolution][vcodec^=vp9]+ba"
+ local exact_avc="bv${landscape}[height=$resolution][vcodec^=avc1]+ba/bv${portrait}[width=$resolution][vcodec^=avc1]+ba"
+ local capped_vp9="bv${landscape}[height<=$resolution][vcodec^=vp9]+ba/bv${portrait}[width<=$resolution][vcodec^=vp9]+ba"
+ local capped_avc="bv${landscape}[height<=$resolution][vcodec^=avc1]+ba/bv${portrait}[width<=$resolution][vcodec^=avc1]+ba"
+ local capped_other="bv${landscape}[height<=$resolution][vcodec!=?av01]+ba/bv${portrait}[width<=$resolution][vcodec!=?av01]+ba"
+ local capped_combined="b${landscape}[height<=$resolution][vcodec!=?av01]/b${portrait}[width<=$resolution][vcodec!=?av01]"
+ printf '%s\n' "$exact_vp9/$exact_avc/$capped_vp9/$capped_avc/$capped_other/$capped_combined"
 }
 
 # Shared video/audio playback with visible errors on failure.
@@ -1038,15 +1045,22 @@ function get_data ()
  #fix json problem first seen Apr 12 2023, where each item in the json file takes two lines, not one. While and until this stands, this one-liner corrects the issue. Also LIST_LENGTH=$(($LIST_LENGTH * 2 )) in get_feed_json function, exactly because of this issue
  #if [ $db == "f" ]||[ $db == "t" ];then even=2;while [ $even -le $(cat $HOME/.cache/keroro-search/json/video_search.json|wc -l) ];do echo "$(head -$even $HOME/.cache/keroro-search/json/video_search.json|tail +$even)">>$HOME/.cache/keroro-search/json/video_search_temp.json;even=$(($even +2));done;mv $HOME/.cache/keroro-search/json/video_search_temp.json $HOME/.cache/keroro-search/json/video_search.json;fi;
 
- local filtered_results banned_json raw_count visible_count
+ local filtered_results banned_json raw_count visible_count videos_only=false
+ if [[ -z "$FEED" || ( "$FEED" == /results\?search_query=* && "$FEED" != *'&sp=EgIQAw%3D%3D' ) ]]; then
+   videos_only=true
+ fi
  filtered_results=$(mktemp /tmp/keroro-search-results-XXXXXX.json) || return 1
  banned_json=$(jq -cn --args '$ARGS.positional | map(select(length > 0) | ascii_downcase)' "${BANNED_KEYWORDS[@]}")
  raw_count=$(jq -s 'length' "$HOME/.cache/keroro-search/json/video_search.json")
  # Keep the cache as-is, so changing the ban list doesn't need a fresh download.
- if ! jq -s --argjson banned "$banned_json" --argjson start "$ITEM0" '
+ if ! jq -s --argjson banned "$banned_json" --argjson start "$ITEM0" --argjson videos_only "$videos_only" '
    to_entries[]
    | .key as $row
    | .value
+   | select(($videos_only | not) or (
+       ._type != "playlist" and .ie_key != "YoutubeTab" and
+       ([.url, .webpage_url] | any(.[]; (. // "") | test("/playlist([?#]|$)")) | not)
+     ))
    | ((.title // "") | ascii_downcase) as $title
    | select(all($banned[]; . as $word | $title | contains($word) | not))
    | . + {keroro_original_position: ($start + $row)}
@@ -1056,7 +1070,7 @@ function get_data ()
  fi
  visible_count=$(jq -s 'length' "$filtered_results")
  if (( raw_count > visible_count )); then
-   echo -e "${Gray}Hidden $((raw_count - visible_count)) videos matching banned keywords.${normal}"
+   echo -e "${Gray}Hidden $((raw_count - visible_count)) results.${normal}"
  fi
  jq -r '.keroro_original_position' "$filtered_results" > "$HOME/.cache/keroro-search/search/video/positions.txt"
 
