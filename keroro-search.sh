@@ -16,10 +16,20 @@ SHELL="$(command -v bash)"
 # ueberzugpp is used for image previews
 IMAGE_SUPPORT="ueberzugpp"
 
-#┃ ╻ ┏━╸ ┏━┓ ┏━┓ ┏━┓ ┏━┓     ┏━╸ ┏━╸ ┏━┓ ┏━┓ ┏━╸ ╻ ╻
-#┣━┛ ┣━╸ ┣━┛ ┃ ┃ ┣━┛ ┃ ┃ ╺━╸ ┗━┓ ┣━╸ ┣━┫ ┣━┛ ┃   ┣━┫
-#┃ ╹ ┗━╸ ╹ ╹ ┗━┛ ╹ ╹ ┗━┛     ╺━┛ ┗━╸ ╹ ╹ ╹ ╹ ┗━╸ ╹ ╹
-#
+function print_menu_banner ()
+{
+ local line
+ while IFS= read -r line; do
+   printf '%b%s%b\n' "${Yellow}${bold}" "$line" "$normal"
+ done <<'BANNER'
+     __                                                              __
+    / /_____  _________  _________        ________  ____ ___________/ /_
+   / //_/ _ \/ ___/ __ \/ ___/ __ \______/ ___/ _ \/ __ `/ ___/ ___/ __ \
+  / ,< /  __/ /  / /_/ / /  / /_/ /_____(__  )  __/ /_/ / /  / /__/ / / /
+ /_/|_|\___/_/   \____/_/   \____/     /____/\___/\__,_/_/   \___/_/ /_/
+BANNER
+}
+
 function load_colors(){
  if [[ $COLORED_MESSAGES == "yes" ]];
  then
@@ -574,7 +584,7 @@ function search_filter ()
 function misc_menu ()
 {
  while [ "$db2" != "q" ] ;
- do fzf_output="$(echo -e "${Yellow}${bold}┃ ╻ ┏━╸ ┏━┓ ┏━┓ ┏━┓ ┏━┓     ┏━╸ ┏━╸ ┏━┓ ┏━┓ ┏━╸ ╻ ╻${normal}\n${Yellow}${bold}┣━┛ ┣━╸ ┣━┛ ┃ ┃ ┣━┛ ┃ ┃ ╺━╸ ┗━┓ ┣━╸ ┣━┫ ┣━┛ ┃   ┣━┫${normal}\n${Yellow}${bold}┃ ╹ ┗━╸ ╹ ╹ ┗━┛ ╹ ╹ ┗━┛     ╺━┛ ┗━╸ ╹ ╹ ╹ ╹ ┗━╸ ╹ ╹${normal}\n${Cyan}${ICON_PREFERENCES}${normal}  ${Yellow}${bold}P${normal} ${Cyan}SET UP PREFERENCES\n${Cyan}${ICON_UPDATE}${normal}  ${Yellow}${bold}Y${normal} ${Cyan}UPDATE yt-dlp\n${Red}${ICON_LIKE}${normal}  ${Yellow}${bold}l${normal} ${Red}LIKE a video\n${Red}${ICON_UNLIKE}${normal}  ${Yellow}${bold}L${normal} ${Red}UNLIKE a video\n${Green}${ICON_IMPORT}${normal}  ${Yellow}${bold}I${normal} ${Green}Import subscriptions from YouTube\n${Green}${ICON_SUBSCRIBE}${normal}  ${Yellow}${bold}n${normal} ${Green}Subscribe to a new channel\n${Green}${ICON_UNSUBSCRIBE}${normal}  ${Yellow}${bold}u${normal} ${Green}Unsubscribe from a channel\n${Magenta}${ICON_CLEAR}${normal}  ${Yellow}${bold}H${normal} ${Magenta}Clear watch history\n${Magenta}${ICON_CLEAR}${normal}  ${Yellow}${bold}S${normal} ${Magenta}Clear search history\n${Magenta}${ICON_CLEAR}${normal}  ${Yellow}${bold}T${normal} ${Magenta}Clear thumbnail cache\n${Cyan}${ICON_REPEAT}${normal}  ${Yellow}${bold}f${normal} ${Cyan}Refresh Subscription Feed Cache\n${Cyan}${ICON_REPEAT}${normal}  ${Yellow}${bold}y${normal} ${Cyan}Refresh Algorithm Feed Cache\n${Cyan}${ICON_REPEAT}${normal}  ${Yellow}${bold}N${normal} ${Cyan}Refresh Notifications\n${Cyan}${ICON_REPEAT}${normal}  ${Yellow}${bold}t${normal} ${Cyan}Refresh Playlist Cache\n${Cyan}${ICON_REPEAT}${normal}  ${Yellow}${bold}s${normal} ${Cyan}Refresh Search Cache\n${Cyan}${ICON_BACK}${normal}  ${Yellow}${bold}q${normal} ${Cyan}Back to Main Menu"|fzf \
+ do fzf_output="$({ print_menu_banner; echo -e "${Cyan}${ICON_PREFERENCES}${normal}  ${Yellow}${bold}P${normal} ${Cyan}SET UP PREFERENCES\n${Cyan}${ICON_UPDATE}${normal}  ${Yellow}${bold}Y${normal} ${Cyan}UPDATE yt-dlp\n${Red}${ICON_LIKE}${normal}  ${Yellow}${bold}l${normal} ${Red}LIKE a video\n${Red}${ICON_UNLIKE}${normal}  ${Yellow}${bold}L${normal} ${Red}UNLIKE a video\n${Green}${ICON_IMPORT}${normal}  ${Yellow}${bold}I${normal} ${Green}Import subscriptions from YouTube\n${Green}${ICON_SUBSCRIBE}${normal}  ${Yellow}${bold}n${normal} ${Green}Subscribe to a new channel\n${Green}${ICON_UNSUBSCRIBE}${normal}  ${Yellow}${bold}u${normal} ${Green}Unsubscribe from a channel\n${Magenta}${ICON_CLEAR}${normal}  ${Yellow}${bold}H${normal} ${Magenta}Clear watch history\n${Magenta}${ICON_CLEAR}${normal}  ${Yellow}${bold}S${normal} ${Magenta}Clear search history\n${Magenta}${ICON_CLEAR}${normal}  ${Yellow}${bold}T${normal} ${Magenta}Clear thumbnail cache\n${Cyan}${ICON_REPEAT}${normal}  ${Yellow}${bold}f${normal} ${Cyan}Refresh Subscription Feed Cache\n${Cyan}${ICON_REPEAT}${normal}  ${Yellow}${bold}y${normal} ${Cyan}Refresh Algorithm Feed Cache\n${Cyan}${ICON_REPEAT}${normal}  ${Yellow}${bold}N${normal} ${Cyan}Refresh Notifications\n${Cyan}${ICON_REPEAT}${normal}  ${Yellow}${bold}t${normal} ${Cyan}Refresh Playlist Cache\n${Cyan}${ICON_REPEAT}${normal}  ${Yellow}${bold}s${normal} ${Cyan}Refresh Search Cache\n${Cyan}${ICON_BACK}${normal}  ${Yellow}${bold}q${normal} ${Cyan}Back to Main Menu"; } | fzf \
 --preview-window=0 \
 --disabled \
 --reverse \
@@ -585,7 +595,7 @@ function misc_menu ()
  +m \
  --nth=2.. \
  --info=hidden \
- --header-lines=3 \
+ --header-lines=5 \
  --prompt="Enter:" \
  --header-first --cycle  \
  --expect=A,B,C,D,E,F,G,H,I,J,K,L,M,N,O,P,Q,R,S,T,U,V,W,X,Y,Z,a,b,c,d,e,f,g,h,i,j,k,l,m,n,o,p,q,r,s,t,u,v,w,x,y,z,1,2,3,4,5,6,7,8,9,0,enter )";
@@ -1879,7 +1889,7 @@ db=""
 if [[ $IMAGE_SUPPORT == "ueberzugpp" ]];then trap exit_upp  HUP INT QUIT TERM EXIT ABRT ;clean_upp; fi
 clear_image
 while [ "$db" != "q" ]
-do fzf_output=$(echo -e "${Yellow}${bold}┃ ╻ ┏━╸ ┏━┓ ┏━┓ ┏━┓ ┏━┓     ┏━╸ ┏━╸ ┏━┓ ┏━┓ ┏━╸ ╻ ╻${normal}\n${Yellow}${bold}┣━┛ ┣━╸ ┣━┛ ┃ ┃ ┣━┛ ┃ ┃ ╺━╸ ┗━┓ ┣━╸ ┣━┫ ┣━┛ ┃   ┣━┫${normal}\n${Yellow}${bold}┃ ╹ ┗━╸ ╹ ╹ ┗━┛ ╹ ╹ ┗━┛     ╺━┛ ┗━╸ ╹ ╹ ╹ ╹ ┗━╸ ╹ ╹${normal} \n ${Red}${ICON_FEED}${normal}  ${Yellow}${bold}f${normal} ${Red}to browse Subscriptions Feed${normal}\n ${Red}${ICON_ALGORITHM}${normal}  ${Yellow}${bold}y${normal} ${Red}to browse YT Algorithm Feed${normal}\n ${Red}${ICON_NOTIFICATIONS}${normal}  ${Yellow}${bold}n${normal} ${Red}to browse YouTube Notifications${normal}\n ${Red}${ICON_PLAYLIST}${normal}  ${Yellow}${bold}t${normal} ${Red}to browse Your Playlists${normal}\n ${Green}${ICON_SEARCH}${normal}  ${Yellow}${bold}s${normal} ${Green}to Search for a key word/phrase${normal}\n ${Green}${ICON_REPEAT}${normal}  ${Yellow}${bold}r${normal} ${Green}to Repeat previous action${normal}\n ${Green}${ICON_CHANNEL}${normal}  ${Yellow}${bold}c${normal} ${Green}to select a Channel Feed${normal}\n ${Magenta}${ICON_LIKED}${normal}  ${Yellow}${bold}l${normal} ${Magenta}to browse your Liked Videos${normal}\n ${Magenta}${ICON_HISTORY}${normal}  ${Yellow}${bold}h${normal} ${Magenta}to browse your Watch History${normal}\n ${Magenta}${ICON_SEARCH_HISTORY}${normal}  ${Yellow}${bold}j${normal} ${Magenta}to browse your Search History${normal}\n ${Cyan}${ICON_MISC}${normal}  ${Yellow}${bold}m${normal} ${Cyan}for Miscellaneous Menu${normal}\n ${Cyan}${ICON_QUIT}${normal}  ${Yellow}${bold}q${normal} ${Cyan}to Quit${normal}"|fzf \
+do fzf_output=$({ print_menu_banner; echo -e " ${Red}${ICON_FEED}${normal}  ${Yellow}${bold}f${normal} ${Red}to browse Subscriptions Feed${normal}\n ${Red}${ICON_ALGORITHM}${normal}  ${Yellow}${bold}y${normal} ${Red}to browse YT Algorithm Feed${normal}\n ${Red}${ICON_NOTIFICATIONS}${normal}  ${Yellow}${bold}n${normal} ${Red}to browse YouTube Notifications${normal}\n ${Red}${ICON_PLAYLIST}${normal}  ${Yellow}${bold}t${normal} ${Red}to browse Your Playlists${normal}\n ${Green}${ICON_SEARCH}${normal}  ${Yellow}${bold}s${normal} ${Green}to Search for a key word/phrase${normal}\n ${Green}${ICON_REPEAT}${normal}  ${Yellow}${bold}r${normal} ${Green}to Repeat previous action${normal}\n ${Green}${ICON_CHANNEL}${normal}  ${Yellow}${bold}c${normal} ${Green}to select a Channel Feed${normal}\n ${Magenta}${ICON_LIKED}${normal}  ${Yellow}${bold}l${normal} ${Magenta}to browse your Liked Videos${normal}\n ${Magenta}${ICON_HISTORY}${normal}  ${Yellow}${bold}h${normal} ${Magenta}to browse your Watch History${normal}\n ${Magenta}${ICON_SEARCH_HISTORY}${normal}  ${Yellow}${bold}j${normal} ${Magenta}to browse your Search History${normal}\n ${Cyan}${ICON_MISC}${normal}  ${Yellow}${bold}m${normal} ${Cyan}for Miscellaneous Menu${normal}\n ${Cyan}${ICON_QUIT}${normal}  ${Yellow}${bold}q${normal} ${Cyan}to Quit${normal}"; } | fzf \
 --preview-window=left,40% \
 --preview='
     # figure out how much space we have for the picture
@@ -1916,7 +1926,7 @@ do fzf_output=$(echo -e "${Yellow}${bold}┃ ╻ ┏━╸ ┏━┓ ┏━┓ �
 +m \
 --nth=2.. \
 --info=hidden \
---header-lines=3 \
+--header-lines=5 \
 --prompt="Enter:" \
 --header-first --cycle \
 --expect=A,B,C,D,E,F,G,H,I,J,K,L,M,N,O,P,Q,R,S,T,U,V,W,X,Y,Z,a,b,c,d,e,f,g,h,i,j,k,l,m,n,o,p,q,r,s,t,u,v,w,x,y,z,1,2,3,4,5,6,7,8,9,0,enter )
