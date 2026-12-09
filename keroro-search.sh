@@ -1439,6 +1439,18 @@ function message_audio_video ()
  notify $NOTIFICATION_DURATION "$notification_img" "Playing: $TITLE";
  }
 
+function play_audio ()
+{
+ message_audio_video
+ load_comments
+ play_media "ba" "$@" \
+  --force-window=no --terminal=yes --input-terminal=yes \
+  --msg-level=all=warn,statusline=status \
+  --term-status-msg='${time-pos} / ${duration}' --term-osd-bar
+ play_now=""
+ TITLE=""
+}
+
 function select_action ()
 {
  clear;
@@ -1485,13 +1497,7 @@ ACTION="$(echo -e "$menu_options"|run_fzf "Select action ")" || ACTION=""
    play_media "$(get_video_format 1080)" "$play_now"
    kill "$LOAD_COMMENTS_PID" 2>/dev/null;play_now="";TITLE="";
   ;;
-  *"Play Best Audio"*) message_audio_video
-   load_comments
-   play_media "ba" "$play_now" \
-    --force-window=no --terminal=yes --input-terminal=yes \
-    --msg-level=all=warn,statusline=status \
-    --term-status-msg='${time-pos} / ${duration}' --term-osd-bar
-   play_now="";TITLE="";
+  *"Play Best Audio"*) play_audio "$play_now"
   ;;
   *"Play Video 720p"*) message_audio_video;load_comments&LOAD_COMMENTS_PID=$!;
    play_media "$(get_video_format 720)" "$play_now"
@@ -1578,9 +1584,7 @@ ACTION="$(echo -e "$menu_options"|run_fzf "Select action ")" || ACTION=""
       local original_position
       original_position=$(sed -n "${i}p" "$HOME/.cache/keroro-search/search/video/positions.txt")
       local start_idx=$((original_position - 1))
-      message_audio_video;load_comments&LOAD_COMMENTS_PID=$!;
-      play_media "ba" "https://www.youtube.com/playlist?list=$playlist_id" "--playlist-start=$start_idx"
-      kill "$LOAD_COMMENTS_PID" 2>/dev/null;play_now="";TITLE="";
+      play_audio "https://www.youtube.com/playlist?list=$playlist_id" "--playlist-start=$start_idx"
   ;;
   *"Save Playlist to 'Your Playlists'"*)
       local playlist_id=$(echo "$FEED" | sed 's/.*list=//;s/&.*//')
