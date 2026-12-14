@@ -16,13 +16,14 @@
 - Filter video searches by length and choose the sort order
 - Browse your subscription feed, recommendations, playlists and notifications
 - Play video (up to 1080p, 720p, 480p, 360p or 144p) or audio only
+- Play regular YouTube uploads up to 1080p in mpv with the optional NewPipeExtractor backend
 - Show the description and comments in the terminal during playback
 - Download video or audio
 - Keep local lists of subscriptions, liked videos, saved playlists, watch history and search history
 - Open videos in your browser or FreeTube, or copy the link
 - Hide videos with certain words in the title
 
-For video, it prefers VP9, then H.264, and skips AV1.
+For video playback with yt-dlp, Keroro Search prefers VP9, then H.264, and skips AV1.
 
 ## Requirements
 
@@ -49,6 +50,7 @@ For YouTube playback with `yt-dlp`, you also need:
 | Album search | `ytmusicapi` installed for Python 3 |
 | Desktop notifications | `notify-send` |
 | Copy link | `wl-copy` (Wayland), or `xclip` or `xsel` (X11) |
+| Play with NewPipeExtractor | JDK and Gradle to build, Java 17+ to run. See [setup instructions](#optional-newpipeextractor-playback). |
 | Send to FreeTube | `freetube` |
 | Default icons | a Nerd Font |
 
