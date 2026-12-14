@@ -23,8 +23,9 @@ public final class KeroroNewPipe {
     private static final int MAX_RESOLUTION = 1080;
 
     public static void main(String[] args) {
-        if (args.length != 1) {
-            System.err.println("Usage: keroro-newpipe YOUTUBE_URL");
+        if (args.length < 1 || args.length > 2
+                || (args.length == 2 && !args[1].matches("audio|1080|720|480|360|144"))) {
+            System.err.println("Usage: keroro-newpipe YOUTUBE_URL [audio|1080|720|480|360|144]");
             System.exit(2);
         }
 
@@ -41,15 +42,22 @@ public final class KeroroNewPipe {
                     .filter(KeroroNewPipe::isDirect)
                     .max(Comparator.<AudioStream, Boolean>comparing(stream -> stream.getAudioTrackType() == ORIGINAL)
                             .thenComparingInt(AudioStream::getAverageBitrate));
+            if (args.length == 2 && args[1].equals("audio")) {
+                System.out.println(audio.orElseThrow(
+                        () -> new IOException("No direct audio stream was available.")).getContent());
+                return;
+            }
+
+            int maxResolution = args.length == 2 ? Integer.parseInt(args[1]) : MAX_RESOLUTION;
             var combined = extractor.getVideoStreams().stream();
             var separate = audio.isPresent()
                     ? extractor.getVideoOnlyStreams().stream() : Stream.<VideoStream>empty();
             var video = Stream.concat(combined, separate)
                     .filter(KeroroNewPipe::isDirect)
-                    .filter(stream -> resolution(stream) > 0 && resolution(stream) <= MAX_RESOLUTION)
+                    .filter(stream -> resolution(stream) > 0 && resolution(stream) <= maxResolution)
                     .max(Comparator.comparingInt(KeroroNewPipe::resolution)
                             .thenComparingInt(VideoStream::getBitrate))
-                    .orElseThrow(() -> new IOException("No direct video stream up to 1080p was available."));
+                    .orElseThrow(() -> new IOException("No direct video stream up to " + maxResolution + "p was available."));
 
             System.out.println(video.getContent());
             if (video.isVideoOnly()) {

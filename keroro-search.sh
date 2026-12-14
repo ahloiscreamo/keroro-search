@@ -1463,6 +1463,7 @@ function play_audio ()
 
 function play_with_newpipe ()
 {
+ local quality="$1"
  local streams
  local -a urls mpv_args
 
@@ -1471,7 +1472,7 @@ function play_with_newpipe ()
    return 1
  fi
 
- streams=$(timeout 45s keroro-newpipe "$play_now") || return 1
+ streams=$(timeout 45s keroro-newpipe "$play_now" "$quality") || return 1
  mapfile -t urls <<< "$streams"
  if (( ${#urls[@]} > 2 )) || [[ ${urls[0]} != https://* ]] ||
     { (( ${#urls[@]} == 2 )) && [[ ${urls[1]} != https://* ]]; }; then
@@ -1480,7 +1481,10 @@ function play_with_newpipe ()
  fi
 
  mpv_args=(--no-ytdl --script-opts-append='ytdl_hook-exclude=.*' "--force-media-title=$TITLE")
- if (( ${#urls[@]} == 2 )); then
+ if [[ "$quality" == audio ]]; then
+   mpv_args+=(--no-video --force-window=no --terminal=yes --input-terminal=yes
+     --term-status-msg='${time-pos} / ${duration}' --term-osd-bar)
+ elif (( ${#urls[@]} == 2 )); then
    mpv_args+=("--audio-file=${urls[1]}")
  fi
 
@@ -1488,11 +1492,35 @@ function play_with_newpipe ()
  mpv "${mpv_args[@]}" -- "${urls[0]}"
 }
 
+function select_newpipe_quality ()
+{
+ local options="$1"
+ local selection quality
+ while selection=$(printf '%b\n' "$options" | run_fzf "Select NewPipeExtractor quality " --no-print-query); do
+   case "$selection" in
+     *"Play Best Video") quality=1080 ;;
+     *"Play Best Audio") quality=audio ;;
+     *"Play Video 720p") quality=720 ;;
+     *"Play Video 480p") quality=480 ;;
+     *"Play Video 360p") quality=360 ;;
+     *"Play Video 144p") quality=144 ;;
+     *) return 1 ;;
+   esac
+   if play_with_newpipe "$quality"; then
+     return 0
+   fi
+   printf 'NewPipeExtractor playback failed. Press Enter to return.\n' >&2
+   read -r || return 1
+ done
+ return 1
+}
+
 function select_action ()
 {
  clear;
  # Build the action menu
- local menu_options="${Green}${ICON_PLAY}${normal} Play Best Video\n${Green}${ICON_PLAY_AUDIO}${normal} Play Best Audio\n${Green}${ICON_PLAY}${normal} Play Video 720p\n${Green}${ICON_PLAY}${normal} Play Video 480p\n${Green}${ICON_PLAY}${normal} Play Video 360p\n${Green}${ICON_PLAY}${normal} Play Video 144p\n${Cyan}${ICON_DOWNLOAD}${normal} Download Video\n${Cyan}${ICON_DOWNLOAD}${normal} Download Audio\n${Red}${ICON_LIKE}${normal} Like Video"
+ local playback_options="${Green}${ICON_PLAY}${normal} Play Best Video\n${Green}${ICON_PLAY_AUDIO}${normal} Play Best Audio\n${Green}${ICON_PLAY}${normal} Play Video 720p\n${Green}${ICON_PLAY}${normal} Play Video 480p\n${Green}${ICON_PLAY}${normal} Play Video 360p\n${Green}${ICON_PLAY}${normal} Play Video 144p"
+ local menu_options="$playback_options\n${Cyan}${ICON_DOWNLOAD}${normal} Download Video\n${Cyan}${ICON_DOWNLOAD}${normal} Download Audio\n${Red}${ICON_LIKE}${normal} Like Video"
  
  if command -v keroro-newpipe >/dev/null 2>&1; then
    menu_options+="\n${Green}${ICON_PLAY}${normal} Play with NewPipeExtractor"
@@ -1532,15 +1560,16 @@ function select_action ()
 
  menu_options+="\n${Magenta}${ICON_BROWSER}${normal} Open in browser\n${Magenta}${ICON_LINK}${normal} Copy link\n${Magenta}${ICON_LINK}${normal} Send to FreeTube\n${Cyan}${ICON_BACK}${normal} Back\n${Cyan}${ICON_MAIN_MENU}${normal} Back to Main Menu"
 
-ACTION="$(echo -e "$menu_options"|run_fzf "Select action ")" || ACTION=""
- case $ACTION in
-   *"Play with NewPipeExtractor"*)
-   if ! play_with_newpipe; then
-     printf 'NewPipeExtractor playback failed. Press Enter to return.\n' >&2
-     read -r
+ while true; do
+   ACTION="$(echo -e "$menu_options"|run_fzf "Select action ")" || ACTION=""
+   [[ "$ACTION" == *"Play with NewPipeExtractor"* ]] || break
+   if select_newpipe_quality "$playback_options"; then
+     play_now=""; TITLE=""; ACTION=""
+     return 0
    fi
-   play_now=""; TITLE="";
-  ;;
+   clear
+ done
+ case $ACTION in
    *"Play Best Video"*) message_audio_video;load_comments&LOAD_COMMENTS_PID=$!;
    play_media "$(get_video_format 1080)" "$play_now"
    kill "$LOAD_COMMENTS_PID" 2>/dev/null;play_now="";TITLE="";

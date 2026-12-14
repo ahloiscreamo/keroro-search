@@ -132,9 +132,12 @@ There is no Keroro Search configuration step. Keep the checkout in place
 because the symlink points to the helper in its build directory. If you move
 the checkout, update the symlink to the new location.
 
-This option passes direct stream URLs to mpv for signed-out playback of regular
-YouTube uploads up to 1080p. If YouTube doesn't provide a playable direct
-stream, use one of the existing **Play** actions. Search and downloads use yt-dlp.
+The submenu offers **Play Best Video** (up to 1080p), **Play Best Audio**,
+and video limits of 720p, 480p, 360p and 144p. The helper picks the best direct
+stream within the selected limit for signed-out playback of regular YouTube
+uploads. If you already installed the helper, rebuild it with the Gradle command
+above to enable the new quality options. If YouTube doesn't provide a playable
+direct stream, use one of the existing **Play** actions. Search and downloads use yt-dlp.
 
 ### Search
 
