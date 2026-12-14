@@ -114,11 +114,8 @@ From the action menu you can play, download or like a video, open its channel, s
 
 ### Optional NewPipeExtractor playback
 
-To enable this optional playback method, install a JDK and Gradle. The first
-build needs network access to Maven Central and JitPack to download the pinned
-extractor and its dependencies. The built helper runs on Java 17 or newer.
-
-Run these commands from your Keroro Search checkout.
+Install a JDK and Gradle, then run these commands from the checkout.
+The first build downloads dependencies from Maven Central and JitPack.
 
 ```bash
 gradle -p newpipe installDist
@@ -126,18 +123,9 @@ mkdir -p ~/.local/bin
 ln -s "$PWD/newpipe/build/install/keroro-newpipe/bin/keroro-newpipe" ~/.local/bin/keroro-newpipe
 ```
 
-Make sure `~/.local/bin` is on your `PATH`, then restart Keroro Search.
-The video action menu automatically shows **Play with NewPipeExtractor**.
-There is no Keroro Search configuration step. Keep the checkout in place
-because the symlink points to the helper in its build directory. If you move
-the checkout, update the symlink to the new location.
-
-The submenu offers **Play Best Video** (up to 1080p), **Play Best Audio**,
-and video limits of 720p, 480p, 360p and 144p. The helper picks the best direct
-stream within the selected limit for signed-out playback of regular YouTube
-uploads. If you already installed the helper, rebuild it with the Gradle command
-above to enable the new quality options. If YouTube doesn't provide a playable
-direct stream, use one of the existing **Play** actions. Search and downloads use yt-dlp.
+With `~/.local/bin` on your `PATH`, reopen Keroro Search and choose
+**Play with NewPipeExtractor** for audio-only playback or video up to 1080p.
+The helper runs on Java 17 or newer.
 
 ### Search
 
