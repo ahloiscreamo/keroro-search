@@ -110,6 +110,30 @@ keroro-search
 
 From the action menu you can play, download or like a video, open its channel, subscribe, copy the link, or open it in your browser or FreeTube. Inside a playlist, you can also play from the selected video or save the playlist.
 
+### Optional NewPipeExtractor playback
+
+To enable this optional playback method, install a JDK and Gradle. The first
+build needs network access to Maven Central and JitPack to download the pinned
+extractor and its dependencies. The built helper runs on Java 17 or newer.
+
+Run these commands from your Keroro Search checkout.
+
+```bash
+gradle -p newpipe installDist
+mkdir -p ~/.local/bin
+ln -s "$PWD/newpipe/build/install/keroro-newpipe/bin/keroro-newpipe" ~/.local/bin/keroro-newpipe
+```
+
+Make sure `~/.local/bin` is on your `PATH`, then restart Keroro Search.
+The video action menu automatically shows **Play with NewPipeExtractor**.
+There is no Keroro Search configuration step. Keep the checkout in place
+because the symlink points to the helper in its build directory. If you move
+the checkout, update the symlink to the new location.
+
+This option passes direct stream URLs to mpv for signed-out playback of regular
+YouTube uploads up to 1080p. If YouTube doesn't provide a playable direct
+stream, use one of the existing **Play** actions. Search and downloads use yt-dlp.
+
 ### Search
 
 Press `Enter` to use the highlighted history entry. If nothing matches, it searches for what you typed. Press `Ctrl+E` to search for your exact text even when there's a match. Press `Esc` to cancel.

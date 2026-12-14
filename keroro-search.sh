@@ -1461,12 +1461,43 @@ function play_audio ()
  TITLE=""
 }
 
+function play_with_newpipe ()
+{
+ local streams
+ local -a urls mpv_args
+
+ if ! command -v keroro-newpipe >/dev/null 2>&1; then
+   echo "NewPipeExtractor helper is missing. See the Keroro Search README." >&2
+   return 1
+ fi
+
+ streams=$(timeout 45s keroro-newpipe "$play_now") || return 1
+ mapfile -t urls <<< "$streams"
+ if (( ${#urls[@]} > 2 )) || [[ ${urls[0]} != https://* ]] ||
+    { (( ${#urls[@]} == 2 )) && [[ ${urls[1]} != https://* ]]; }; then
+   echo "NewPipeExtractor returned invalid stream URLs." >&2
+   return 1
+ fi
+
+ mpv_args=(--no-ytdl --script-opts-append='ytdl_hook-exclude=.*' "--force-media-title=$TITLE")
+ if (( ${#urls[@]} == 2 )); then
+   mpv_args+=("--audio-file=${urls[1]}")
+ fi
+
+ message_audio_video
+ mpv "${mpv_args[@]}" -- "${urls[0]}"
+}
+
 function select_action ()
 {
  clear;
  # Build the action menu
  local menu_options="${Green}${ICON_PLAY}${normal} Play Best Video\n${Green}${ICON_PLAY_AUDIO}${normal} Play Best Audio\n${Green}${ICON_PLAY}${normal} Play Video 720p\n${Green}${ICON_PLAY}${normal} Play Video 480p\n${Green}${ICON_PLAY}${normal} Play Video 360p\n${Green}${ICON_PLAY}${normal} Play Video 144p\n${Cyan}${ICON_DOWNLOAD}${normal} Download Video\n${Cyan}${ICON_DOWNLOAD}${normal} Download Audio\n${Red}${ICON_LIKE}${normal} Like Video"
  
+ if command -v keroro-newpipe >/dev/null 2>&1; then
+   menu_options+="\n${Green}${ICON_PLAY}${normal} Play with NewPipeExtractor"
+ fi
+
  # Add channel options only when we actually have enough info to act on them
  if [[ -n "$channel_id" && "$channel_id" != "null" ]] && [[ -n "$channel_name" && "$channel_name" != "null" ]]; then
     menu_options+="\n${Yellow}${ICON_CHANNEL}${normal} Browse Feed of channel \"$channel_name\""
@@ -1503,6 +1534,13 @@ function select_action ()
 
 ACTION="$(echo -e "$menu_options"|run_fzf "Select action ")" || ACTION=""
  case $ACTION in
+   *"Play with NewPipeExtractor"*)
+   if ! play_with_newpipe; then
+     printf 'NewPipeExtractor playback failed. Press Enter to return.\n' >&2
+     read -r
+   fi
+   play_now=""; TITLE="";
+  ;;
    *"Play Best Video"*) message_audio_video;load_comments&LOAD_COMMENTS_PID=$!;
    play_media "$(get_video_format 1080)" "$play_now"
    kill "$LOAD_COMMENTS_PID" 2>/dev/null;play_now="";TITLE="";
