@@ -8,7 +8,7 @@
   <img width="640" alt="keroro-search banner" src="screenshots/keroro-search-github.webp" />
 </p>
 
-<img width="1266" height="985" alt="keroro-search window" src="screenshots/window.webp" />
+<img width="1904" height="985" alt="keroro-search window" src="screenshots/1.webp" />
 
 ## Features
 
@@ -226,8 +226,14 @@ cp mpv/ytdl_hook.lua ~/.config/mpv/scripts/
 
 ## More screenshots
 
-<img width="1978" height="1539" alt="keroro-search screenshot" src="screenshots/bottom01.webp" />
-<img width="1978" height="1539" alt="keroro-search screenshot" src="screenshots/bottom02.webp" />
+<img width="1904" height="985" alt="keroro-search screenshot 2" src="screenshots/2.webp" />
+<img width="1904" height="985" alt="keroro-search screenshot 3" src="screenshots/3.webp" />
+<img width="1904" height="985" alt="keroro-search screenshot 4" src="screenshots/4.webp" />
+<img width="1904" height="1022" alt="keroro-search screenshot 5" src="screenshots/5.webp" />
+<img width="1904" height="985" alt="keroro-search screenshot 6" src="screenshots/6.webp" />
+<img width="1904" height="985" alt="keroro-search screenshot 7" src="screenshots/7.webp" />
+<img width="1904" height="985" alt="keroro-search screenshot 8" src="screenshots/8.webp" />
+<img width="1904" height="985" alt="keroro-search screenshot 9" src="screenshots/9.webp" />
 
 ## License
 
