@@ -194,7 +194,7 @@ Video downloads use your normal `yt-dlp` settings. Audio downloads extract the a
 
 ### Hiding videos
 
-Videos are hidden if their title contains anything in `BANNED_KEYWORDS`. The default list includes words such as `lyrics`, `playlist`, `react`, `dance cover`, `newjeans` and `blackpink`. If search results seem to be missing, check this list.
+Videos are hidden if their title contains anything in `BANNED_KEYWORDS`. The default list includes words such as `lyrics`, `playlist`, `react` and `dance cover`. If search results seem to be missing, check this list.
 
 To show everything:
 
