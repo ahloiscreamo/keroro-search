@@ -53,6 +53,8 @@ def parse_page(response, extractor):
 def fetch_inbox(args):
     try:
         from yt_dlp import YoutubeDL
+        from yt_dlp.networking.exceptions import HTTPError
+        from yt_dlp.utils import ExtractorError
     except ImportError as error:
         raise RuntimeError('The Python yt_dlp package is required; the standalone yt-dlp executable is insufficient.') from error
 
@@ -74,11 +76,20 @@ def fetch_inbox(args):
         entries = []
         seen_ids = set()
         seen_tokens = set()
+        visitor_data = None
         while True:
-            response = extractor._extract_response(
-                'notifications-inbox', query, ep='browse', ytcfg=config,
-                headers=extractor.generate_api_headers(ytcfg=config),
-            )
+            try:
+                response = extractor._extract_response(
+                    'notifications-inbox', query, ep='browse', ytcfg=config,
+                    headers=extractor.generate_api_headers(ytcfg=config, visitor_data=visitor_data),
+                )
+            except ExtractorError as error:
+                if (entries and 'continuation' in query
+                        and isinstance(error.cause, HTTPError) and error.cause.status == 400):
+                    print('YouTube rejected a later inbox page. Keeping the notifications already fetched.', file=sys.stderr)
+                    return entries
+                raise
+            visitor_data = extractor._extract_visitor_data(response) or visitor_data
             page_entries, tokens = parse_page(response, extractor)
             for entry in page_entries:
                 if entry['id'] not in seen_ids:
@@ -102,7 +113,7 @@ def write_output(entries, output):
         for entry in entries:
             print(json.dumps(entry, ensure_ascii=False))
         return
-    # Publish only complete successful results; preserve old output on errors.
+    # Publish usable results atomically and preserve old output on fatal errors.
     output = Path(output).expanduser()
     temporary = None
     try:

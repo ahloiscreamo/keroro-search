@@ -832,6 +832,24 @@ function draw_uber {
         [path]="$5")
 }
 
+function thumbnail_is_image {
+ [[ -s "$1" ]] || return 1
+ local mime_type
+ mime_type=$(file -b --mime-type -- "$1" 2>/dev/null) || return 1
+ [[ "$mime_type" == image/* ]]
+}
+
+function print_centered_preview_text {
+ local text="$1" color="${2:-}" line width padding
+ printf '%s\n' "$text" | fold -s -w "$FZF_PREVIEW_COLUMNS" |
+ while IFS= read -r line; do
+   line=${line%"${line##*[![:space:]]}"}
+   width=$(printf '%s\n' "$line" | wc -L)
+   padding=$(( (FZF_PREVIEW_COLUMNS - width) / 2 ))
+   printf '%*s%b%s\033[m\n' "$((padding > 0 ? padding : 0))" "" "$color" "$line"
+ done
+}
+
 function draw_preview {
  #sample draw_preview 90 3 35 35 /path/image.jpg
  if [[ "$IMAGE_SUPPORT" == "kitty" ]]
@@ -1104,7 +1122,7 @@ function get_data ()
  i=1;
  while [ $i -le $(cat $HOME/.cache/keroro-search/search/video/titles.txt|wc -l) ];
  do img_path="$HOME/.cache/keroro-search/jpg/img-$(sed -n "${i}p" $HOME/.cache/keroro-search/search/video/ids.txt).jpg";
-  if [ ! -f  "$img_path" ]; then
+  if ! thumbnail_is_image "$img_path"; then
     img_url=$(sed -n "${i}p" "$HOME/.cache/keroro-search/search/video/image_urls.txt")
     if [[ "$img_url" == "//"* ]]; then
       img_url="https:$img_url"
@@ -1147,7 +1165,9 @@ function get_data ()
   ((i++));
  done;
  echo -e "${Gray}Downloading thumbnails...${normal}";
- curl -s -K $HOME/.cache/keroro-search/search/video/thumbnails.txt 2>/dev/null& echo -e "${Gray}Background thumbnails download.${normal}";
+ if [[ -s "$HOME/.cache/keroro-search/search/video/thumbnails.txt" ]]; then
+   curl --silent --fail --remove-on-error -K "$HOME/.cache/keroro-search/search/video/thumbnails.txt" &
+ fi
  if [ $ITEM -gt 1 ];then echo -e "${Yellow}Previous Page${normal}">>$HOME/.cache/keroro-search/search/video/titles.txt;fi;
  if [ "$raw_count" -ge "$LIST_LENGTH" ]; then
    if [[ "$FEED" != "NOTIFICATIONS_INBOX" ]] || (( ITEM0 + LIST_LENGTH - 1 < $(jq -s 'length' "$HOME/.cache/keroro-search/json/feed-notifications.json") )); then
@@ -1196,10 +1216,10 @@ function select_video ()
  elif [[ "$TITLE" == "Refresh Notifications" ]];then draw_preview 1 1 $FZF_PREVIEW_COLUMNS $hght "$SHARE_DIR"/notification.png;\
  else \
   img_path="$HOME/.cache/keroro-search/jpg/img-""$(sed -n "${i}p" $HOME/.cache/keroro-search/search/video/ids.txt)"".jpg";\
-  if [ -f "$img_path" ]; then \
+  if thumbnail_is_image "$img_path"; then \
     draw_preview 1 1 $FZF_PREVIEW_COLUMNS $hght "$img_path"; \
   else \
-    echo -e "\n\n      loading thumbnail..."; \
+    printf "\n\n      Thumbnail unavailable\n"; \
   fi; \
  fi;\
  ll=1; echo -ne "\e[30m"; while [ $ll -le $FZF_PREVIEW_COLUMNS ];do echo -n -e "─";((ll++));done;echo -e "\e[m";\
@@ -1949,7 +1969,7 @@ if command -v kitty >/dev/null 2>&1; then
 else
     kitty_version=0
 fi
-export -f draw_preview draw_uber clear_image start_ueberzug finalise clean_upp draw_upp
+export -f draw_preview print_centered_preview_text thumbnail_is_image draw_uber clear_image start_ueberzug finalise clean_upp draw_upp
 load_config
 export IMAGE_SUPPORT UEBERZUG_FIFO_KERORO_SEARCH SOCKET Green Yellow Red Magenta Cyan bold normal SHARE_DIR kitty_version
 db=""
@@ -2152,7 +2172,8 @@ do fzf_output=$({ print_menu_banner; echo -e " ${Red}${ICON_FEED}${normal}  ${Ye
             i=$(echo {} | awk "{print \$1}");\
             if [[ $i -eq 1 ]]; then\
                 draw_preview 1 1 $FZF_PREVIEW_COLUMNS $hght "$SHARE_DIR"/abort.png;\
-                echo -e "\nReturn to the main menu.";\
+                printf "\n";\
+                print_centered_preview_text "Return to the main menu.";\
             else\
                 preview_i=$((i - 1));\
                 playlist_id=$(sed -n "${preview_i}p" "$HOME/.cache/keroro-search/search/video/playlist_ids.txt");\
@@ -2163,7 +2184,12 @@ do fzf_output=$({ print_menu_banner; echo -e " ${Red}${ICON_FEED}${normal}  ${Ye
                 fi;\
                 TITLE=$(sed -n "${preview_i}p" "$HOME/.cache/keroro-search/search/video/playlist_titles.txt");\
                 COUNT=$(sed -n "${preview_i}p" "$HOME/.cache/keroro-search/search/video/playlist_counts.txt");\
-                echo -e "\n\e[33m$TITLE\e[m\n\nVideo Count: $COUNT";\
+                printf "\033[30m";\
+                for ((column=0; column<FZF_PREVIEW_COLUMNS; column++)); do printf "─"; done;\
+                printf "\033[m\n\n";\
+                print_centered_preview_text "$TITLE" "\033[33m";\
+                printf "\n";\
+                print_centered_preview_text "Video Count: $COUNT";\
             fi\
         ' | awk '{print $1}' ); clear_image;
 
@@ -2517,13 +2543,7 @@ do fzf_output=$({ print_menu_banner; echo -e " ${Red}${ICON_FEED}${normal}  ${Ye
 
               ll=1; echo -ne "\e[30m"; while [ $ll -le $FZF_PREVIEW_COLUMNS ];do echo -n -e "─";((ll++));done;echo -e "\e[m";
               printf "\n";
-              printf "%s\n" "$channel_name" | fold -s -w "$FZF_PREVIEW_COLUMNS" |
-              while IFS= read -r title_line; do
-                  title_line=${title_line%"${title_line##*[![:space:]]}"};
-                  title_width=$(printf "%s\n" "$title_line" | wc -L);
-                  padding=$(( (FZF_PREVIEW_COLUMNS - title_width) / 2 ));
-                  printf "%*s\033[33m%s\033[m\n" "$((padding > 0 ? padding : 0))" "" "$title_line";
-              done;
+              print_centered_preview_text "$channel_name" "\033[33m";
           ' || true
         )";
         clear_image;
