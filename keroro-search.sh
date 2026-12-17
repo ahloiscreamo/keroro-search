@@ -1,4 +1,9 @@
 #!/usr/bin/env bash
+# SPDX-License-Identifier: GPL-2.0-only
+#
+# Based on magic-tape, written by Christos Angelopoulos in March 2023.
+# https://gitlab.com/christosangel/magic-tape
+# Adapted for keroro-search by ahloiscreamo on 2026-07-30.
 
 # Needs bash v4.2+ for 'declare'
 bash_version_min="4.2"

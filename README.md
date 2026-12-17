@@ -235,6 +235,10 @@ cp mpv/ytdl_hook.lua ~/.config/mpv/scripts/
 <img width="1904" height="985" alt="keroro-search screenshot 8" src="screenshots/8.webp" />
 <img width="1904" height="985" alt="keroro-search screenshot 9" src="screenshots/9.webp" />
 
+## Credits
+
+keroro-search is based on [magic-tape](https://gitlab.com/christosangel/magic-tape) by Christos Angelopoulos.
+
 ## License
 
-[MIT](LICENSE)
+The main script and the files adapted from magic-tape are under [GPL v2](LICENSE). The Python helpers are under [MIT](LICENSES/MIT.txt). The optional NewPipe helper is under [GPL v3 or later](LICENSES/GPL-3.0-or-later.txt).
