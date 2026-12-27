@@ -80,44 +80,6 @@ function notify() {
     return 1
 }
 
-function play_with_mpv () {
-    if [[ -n "$MPV_PID" ]]; then
-        kill "$MPV_PID" >/dev/null 2>&1
-        MPV_PID=""
-    fi
-
-    if [[ "$COMMENTS_TOGGLE" == "yes" ]]; then
-        mpv "$@"
-    else
-        local mpv_log="/tmp/mpv-playback-$$.log"
-        rm -f "$mpv_log"
-        mpv "$@" > "$mpv_log" 2>&1 &
-        MPV_PID=$!
-
-        # Bouncing bar animation while waiting for mpv initialization
-        local count=0
-        local bar="--------------------"
-        echo -ne "Loading video [--------------------] \r"
-        while kill -0 "$MPV_PID" >/dev/null 2>&1; do
-            if grep -E -q "AO:|VO:|A:|V:|Entering post-init" "$mpv_log" >/dev/null 2>&1; then
-                break
-            fi
-            
-            local pos=$(( (count / 2) % 20 ))
-            local display_bar="${bar:0:pos}#${bar:pos+1}"
-            echo -ne "Loading video [${display_bar}] \r"
-            
-            sleep 0.1
-            ((count++))
-            if [ $count -gt 150 ]; then
-                break
-            fi
-        done
-        echo -ne "\r\033[K" # Clear the loading line
-        rm -f "$mpv_log"
-    fi
-}
-
 # Match the requested short side for landscape and portrait video.
 # Prefer VP9, then AVC1, and keep all fallbacks within the limit.
 function get_video_format ()
@@ -160,6 +122,7 @@ function play_media ()
  while [ $retry -lt $max_retries ]; do
    mpv --no-terminal --msg-level=all=v --log-file="$mpv_log" --ytdl-raw-options="$raw_opts" "${extra_args[@]}" "$target_url" && { rm -f "$mpv_log"; return 0; }
    retry=$((retry+1))
+   (( retry >= max_retries )) && break
    local sleep_time=2
    # if youtube or cdn is being stubborn, chill a bit longer
    if grep -qiE "403|forbidden" "$mpv_log" 2>/dev/null; then
@@ -435,21 +398,74 @@ function channel_feed ()
   done;
 }
 
-function like_video ()
-{
- LIKE="$(echo -e "${Cyan}${ICON_BACK}${Red} Back to Miscellaneous Menu${normal}\n$(tac $HOME/.cache/keroro-search/history/watch_history.txt|sed 's/^.*https:\/\/www\.youtube\.com/https:\/\/www\.youtube\.com/g'|cut -d' ' -f2-)"| run_fzf "❤️ Select video to like ")";
- if [[ -z "$LIKE" ]] || [[ "$LIKE" == *"Back to Miscellaneous Menu"* ]];
-  then return;
- else echo -e "❤️ Add\n${Yellow}"$LIKE"${normal}\nto Liked Videos?(Y/y))";
-  read -N 1 alv;echo -e "\n";
-  if [[ $alv == Y ]] || [[ $alv == y ]];
-  then if [[ -z "$(grep -F "$LIKE" $HOME/.cache/keroro-search/history/liked.txt)" ]];
-   then echo "$(grep -F "$LIKE" $HOME/.cache/keroro-search/history/watch_history.txt|head -1)" >> $HOME/.cache/keroro-search/history/liked.txt;
-    notify $NOTIFICATION_DURATION "$SHARE_DIR"/freetube.png "❤️ Video added to Liked Videos.";
-   else notify $NOTIFICATION_DURATION "$SHARE_DIR"/freetube.png "❤️ Video already added to Liked Videos.";
-   fi;
-  fi;alv="";
- fi;
+# Keep the original row number hidden so identical titles remain distinct.
+function select_saved_video () {
+ local file=$1 prompt=$2 back=$3 choice idx row
+ local -a records
+ local saved_video_pattern=' (https?://[^ ]+) (.*)$' prefix
+ mapfile -t records < "$file" || return 1
+ choice=$({
+   printf 'back\t%b Back to %s%b\n' "${Cyan}${ICON_BACK}${Red}" "$back" "$normal"
+   for ((idx=${#records[@]}-1; idx>=0; idx--)); do
+     row=${records[idx]}
+     if [[ $row =~ $saved_video_pattern ]]; then
+       prefix=${row%"${BASH_REMATCH[0]}"}
+       printf '%s\t%s  ·  %s\n' "$idx" "${BASH_REMATCH[2]}" "${prefix#* }"
+     fi
+   done
+ } | run_fzf "$prompt" --no-print-query --delimiter=$'\t' --with-nth=2..) || return 1
+ idx=${choice%%$'\t'*}
+ [[ $idx =~ ^[0-9]+$ ]] || return 1
+ saved_line=$((idx+1))
+ saved_row=${records[idx]}
+ [[ $saved_row =~ $saved_video_pattern ]] || return 1
+ prefix=${saved_row%"${BASH_REMATCH[0]}"}
+ channel_id=${prefix%% *}
+ channel_name=${prefix#* }
+ play_now=${BASH_REMATCH[1]}
+ TITLE=${BASH_REMATCH[2]}
+}
+
+function video_is_liked () {
+ awk -v url="$1" '{
+   for (i=1; i<=NF; i++) if ($i ~ /^https?:\/\//) {
+     if ($i == url) { found=1; exit }
+     break
+   }
+ } END { exit !found }' "$HOME/.cache/keroro-search/history/liked.txt"
+}
+
+function like_video () {
+ local TITLE channel_id channel_name play_now saved_row saved_line alv
+ select_saved_video "$HOME/.cache/keroro-search/history/watch_history.txt" "❤️ Select video to like " "Miscellaneous Menu" || return 0
+ printf '❤️ Add\n%b%s%b\nto Liked Videos?(Y/y)\n' "$Yellow" "$TITLE" "$normal"
+ read -N 1 alv
+ echo
+ if [[ $alv == [Yy] ]]; then
+   if video_is_liked "$play_now"; then
+     notify "$NOTIFICATION_DURATION" "$SHARE_DIR/freetube.png" "❤️ Video already added to Liked Videos."
+   else
+     printf '%s\n' "$saved_row" >> "$HOME/.cache/keroro-search/history/liked.txt" || return 1
+     notify "$NOTIFICATION_DURATION" "$SHARE_DIR/freetube.png" "❤️ Video added to Liked Videos."
+   fi
+ fi
+}
+
+function unlike_video () {
+ local TITLE channel_id channel_name play_now saved_row saved_line uv
+ local file="$HOME/.cache/keroro-search/history/liked.txt"
+ select_saved_video "$file" "❌ Select video to unlike " "Miscellaneous Menu" || return 0
+ printf '%bUnlike video\n%b%s?%b\n(Y/y)\n' "$Red$bold" "$Yellow" "$TITLE" "$normal"
+ read -N 1 uv
+ echo
+ if [[ $uv == [Yy] ]]; then
+   if [[ $(sed -n "${saved_line}p" "$file") != "$saved_row" ]]; then
+     echo "Liked videos changed. Please select again." >&2
+     return 1
+   fi
+   sed -i "${saved_line}d" "$file" || return 1
+   notify "$NOTIFICATION_DURATION" "$SHARE_DIR/freetube.png" "❌ You have unliked $TITLE"
+ fi
 }
 
 function import_subscriptions()
@@ -739,17 +755,7 @@ function misc_menu ()
    ;;
    "l") clear;like_video;
    ;;
-   "L") clear;UNLIKE="$(echo -e "${Cyan}${ICON_BACK}${Red} Back to Miscellaneous Menu${normal}\n$(tac $HOME/.cache/keroro-search/history/liked.txt|sed 's/^.*https:\/\/www\.youtube\.com/https:\/\/www\.youtube\.com/g'|cut -d' ' -f2-)"| run_fzf "❌ Select video to unlike ")";
-      if [[ -z "$UNLIKE" ]] || [[ "$UNLIKE" == *"Back to Miscellaneous Menu"* ]]; then continue;
-      else echo -e "${Red}${bold}Unlike video\n${Yellow}"$UNLIKE"?${normal}\n(Y/y))";
-       read -N 1 uv;echo -e "\n";
-       if [[ $uv == Y ]] || [[ $uv == y ]];
-       then notification_img=""$SHARE_DIR"/freetube.png";
-        #UNLIKE="$(echo "$UNLIKE"|awk '{print $1}'|sed 's/^.*\///')";
-        sed -i "/$UNLIKE/d" $HOME/.cache/keroro-search/history/liked.txt;
-        notify $NOTIFICATION_DURATION "$notification_img" "❌ You have unliked $UNLIKE";
-       fi;
-      fi;uv="";
+   "L") clear; unlike_video
    ;;
    "q") clear;
    ;;
@@ -843,6 +849,39 @@ function thumbnail_is_image {
  mime_type=$(file -b --mime-type -- "$1" 2>/dev/null) || return 1
  [[ "$mime_type" == image/* ]]
 }
+
+function wait_for_thumbnail {
+ local attempt
+ for ((attempt=0; attempt<15; attempt++)); do
+   thumbnail_is_image "$1" && return 0
+   sleep 0.2
+ done
+ thumbnail_is_image "$1"
+}
+
+# Each background shell inherits a snapshot of its page's queue.
+function download_video_thumbnails (
+ local dest tmp="" status
+ exec 9>"$HOME/.cache/keroro-search/jpg/.download.lock" || return 1
+ flock 9 || return 1
+ trap '[[ -z "$tmp" ]] || rm -f -- "$tmp"' EXIT
+ while (( $# >= 2 )); do
+   dest=$1
+   if ! thumbnail_is_image "$dest"; then
+     tmp=$(mktemp "$dest.part.XXXXXX") || return 1
+     if status=$(curl -q --silent --fail --max-time 15 --output "$tmp" --write-out '%{http_code}' -- "$2") &&
+        thumbnail_is_image "$tmp"; then
+       mv -f -- "$tmp" "$dest" || return 1
+     else
+       rm -f -- "$tmp"
+       [[ "$status" == 429 ]] && return 1
+     fi
+     tmp=""
+   fi
+   shift 2
+ done
+ return 0
+)
 
 function print_centered_preview_text {
  local text="$1" color="${2:-}" line width padding
@@ -1122,25 +1161,28 @@ function get_data ()
  then jq '.playlist_uploader' $filtered_results|sed 's/"//g'>$HOME/.cache/keroro-search/search/video/channel_names.txt;
   jq '.playlist_uploader_id' $filtered_results|sed 's/"//g'>$HOME/.cache/keroro-search/search/video/channel_ids.txt;
   fi;
- cat /dev/null>$HOME/.cache/keroro-search/search/video/thumbnails.txt;
- cat /dev/null>$HOME/.cache/keroro-search/search/video/shared.txt;
- i=1;
- while [ $i -le $(cat $HOME/.cache/keroro-search/search/video/titles.txt|wc -l) ];
- do img_path="$HOME/.cache/keroro-search/jpg/img-$(sed -n "${i}p" $HOME/.cache/keroro-search/search/video/ids.txt).jpg";
+ local video_dir="$HOME/.cache/keroro-search/search/video"
+ local -a thumbnail_queue=() ids image_urls timestamps live_status
+ local i img_path img_url timestamp now diff days hours minutes d approximate_date weeks months years
+ mapfile -t ids < "$video_dir/ids.txt"
+ mapfile -t image_urls < "$video_dir/image_urls.txt"
+ mapfile -t timestamps < "$video_dir/timestamps.txt"
+ mapfile -t live_status < "$video_dir/live_status.txt"
+ now=$(date +%s)
+ for ((i=0; i<visible_count; i++)); do
+  img_path="$HOME/.cache/keroro-search/jpg/img-${ids[i]}.jpg"
   if ! thumbnail_is_image "$img_path"; then
-    img_url=$(sed -n "${i}p" "$HOME/.cache/keroro-search/search/video/image_urls.txt")
+    img_url=${image_urls[i]}
     if [[ "$img_url" == "//"* ]]; then
       img_url="https:$img_url"
     fi
     if [[ -n "$img_url" ]] && [[ "$img_url" != "null" ]]; then
-        echo "url = \"$img_url\"" >> "$HOME/.cache/keroro-search/search/video/thumbnails.txt";
-        echo "output = \"$img_path\"" >> "$HOME/.cache/keroro-search/search/video/thumbnails.txt";
+        thumbnail_queue+=("$img_path" "$img_url")
     fi
   fi;
   ### parse approx date
-  timestamp="$(sed -n "${i}p" $HOME/.cache/keroro-search/search/video/timestamps.txt)";
+  timestamp=${timestamps[i]:-null}
   if [[ "$timestamp" != "null" ]];then
-    now=$(date +%s)
     diff=$((now - $timestamp))
     days=$((diff / 86400))
     hours=$(((diff % 86400) / 3600))
@@ -1164,14 +1206,15 @@ function get_data ()
       years=$((days / 365))
       [ $years -eq 1 ] && approximate_date="1 year ago" || approximate_date="$years years ago"
     fi
-  else approximate_date="$(sed -n "${i}p" $HOME/.cache/keroro-search/search/video/live_status.txt|sed 's/_/ /g;s/"//g')";
-  fi;
-  echo $approximate_date>>$HOME/.cache/keroro-search/search/video/shared.txt;
-  ((i++));
- done;
+  else
+    approximate_date=${live_status[i]//_/ }
+    approximate_date=${approximate_date//\"/}
+  fi
+  printf '%s\n' "$approximate_date"
+ done > "$video_dir/shared.txt"
  echo -e "${Gray}Downloading thumbnails...${normal}";
- if [[ -s "$HOME/.cache/keroro-search/search/video/thumbnails.txt" ]]; then
-   curl --silent --fail --remove-on-error -K "$HOME/.cache/keroro-search/search/video/thumbnails.txt" &
+ if (( ${#thumbnail_queue[@]} )); then
+   download_video_thumbnails "${thumbnail_queue[@]}" &
  fi
  if [ $ITEM -gt 1 ];then echo -e "${Yellow}Previous Page${normal}">>$HOME/.cache/keroro-search/search/video/titles.txt;fi;
  if [ "$raw_count" -ge "$LIST_LENGTH" ]; then
@@ -1221,7 +1264,7 @@ function select_video ()
  elif [[ "$TITLE" == "Refresh Notifications" ]];then draw_preview 1 1 $FZF_PREVIEW_COLUMNS $hght "$SHARE_DIR"/notification.png;\
  else \
   img_path="$HOME/.cache/keroro-search/jpg/img-""$(sed -n "${i}p" $HOME/.cache/keroro-search/search/video/ids.txt)"".jpg";\
-  if thumbnail_is_image "$img_path"; then \
+  if wait_for_thumbnail "$img_path"; then \
     draw_preview 1 1 $FZF_PREVIEW_COLUMNS $hght "$img_path"; \
   else \
     printf "\n\n      Thumbnail unavailable\n"; \
@@ -1468,7 +1511,7 @@ function load_comments()
 function message_audio_video ()
 {
  echo -e "${Gray}Playing: $play_now\nTitle  : $TITLE\nChannel: $channel_name${normal}";
- if [[ -n "$play_now" ]] && [[ -n "$TITLE" ]] && [[ -z "$(tail -1 $HOME/.cache/keroro-search/history/watch_history.txt|grep "$play_now" )" ]];
+ if [[ -n "$play_now" ]] && [[ -n "$TITLE" ]] && [[ -z "$(tail -1 $HOME/.cache/keroro-search/history/watch_history.txt|grep -F -- " $play_now " )" ]];
  then echo "$channel_id"" ""$channel_name"" ""$play_now"" ""$TITLE">>$HOME/.cache/keroro-search/history/watch_history.txt;
  fi;
  notify $NOTIFICATION_DURATION "$notification_img" "Playing: $TITLE";
@@ -1487,7 +1530,7 @@ function play_audio ()
 }
 
 function play_with_newpipe ()
-{
+(
  local quality="$1"
  local streams
  local -a urls mpv_args
@@ -1497,25 +1540,52 @@ function play_with_newpipe ()
    return 1
  fi
 
- streams=$(timeout 45s keroro-newpipe "$play_now" "$quality") || return 1
- mapfile -t urls <<< "$streams"
- if (( ${#urls[@]} > 2 )) || [[ ${urls[0]} != https://* ]] ||
-    { (( ${#urls[@]} == 2 )) && [[ ${urls[1]} != https://* ]]; }; then
-   echo "NewPipeExtractor returned invalid stream URLs." >&2
-   return 1
- fi
+ local log status attempt announced=no
+ log=$(mktemp) || return 1
+ trap 'rm -f -- "$log"' EXIT
+ for attempt in 1 2; do
+   if streams=$(timeout 45s keroro-newpipe "$play_now" "$quality" 2>"$log"); then
+     mapfile -t urls <<< "$streams"
+     if (( ${#urls[@]} > 2 )) || [[ ${urls[0]} != https://* ]] ||
+        { (( ${#urls[@]} == 2 )) && [[ ${urls[1]} != https://* ]]; }; then
+       echo "NewPipeExtractor returned invalid stream URLs." >&2
+       return 1
+     fi
 
- mpv_args=(--no-ytdl --script-opts-append='ytdl_hook-exclude=.*' "--force-media-title=$TITLE")
- if [[ "$quality" == audio ]]; then
-   mpv_args+=(--no-video --force-window=no --terminal=yes --input-terminal=yes
-     --term-status-msg='${time-pos} / ${duration}' --term-osd-bar)
- elif (( ${#urls[@]} == 2 )); then
-   mpv_args+=("--audio-file=${urls[1]}")
- fi
+     mpv_args=(--no-ytdl --script-opts-append='ytdl_hook-exclude=.*' "--force-media-title=$TITLE")
+     if [[ "$quality" == audio ]]; then
+       mpv_args+=(--no-video --force-window=no --terminal=yes --input-terminal=yes
+         --term-status-msg='${time-pos} / ${duration}' --term-osd-bar)
+     elif (( ${#urls[@]} == 2 )); then
+       mpv_args+=("--audio-file=${urls[1]}")
+     fi
 
- message_audio_video
- mpv "${mpv_args[@]}" -- "${urls[0]}"
-}
+     if [[ "$announced" == no ]]; then
+       message_audio_video
+       announced=yes
+     fi
+     : > "$log"
+     mpv "${mpv_args[@]}" --log-file="$log" -- "${urls[0]}" && return 0
+     status=$?
+     # Only retry when mpv could not open the stream.
+     (( status == 2 )) || return "$status"
+     echo "mpv could not open the NewPipe stream." >&2
+   else
+     status=$?
+     cat "$log" >&2
+     if (( status == 124 )); then
+       echo "NewPipe extraction timed out after 45 seconds." >&2
+     elif (( status != 1 )) || ! grep -Eiq 'timeout|timed out|connection|reset by peer|unexpected end|temporar|network|unable to resolve|\b5[0-9]{2}\b' "$log"; then
+       return "$status"
+     fi
+   fi
+   if (( attempt == 2 )) || grep -Eiq '\b(429|403)\b|too many requests|rate[ _-]?limit|captcha|sign in|forbidden' "$log"; then
+     return "$status"
+   fi
+   echo "Retrying NewPipe once in 2 seconds..." >&2
+   sleep 2 || return 1
+ done
+)
 
 function select_newpipe_quality ()
 {
@@ -1622,8 +1692,8 @@ function select_action ()
   *"Download Audio"*) clear;download_audio && echo -e "\n${Green}Audio Download complete.${normal}\n";
   ;;
   *"Like Video"*) clear;
-   if [[ -z "$(grep "$play_now" $HOME/.cache/keroro-search/history/liked.txt)" ]];
-   then echo "$channel_id"" ""$channel_name"" ""$play_now"" ""$TITLE">>$HOME/.cache/keroro-search/history/liked.txt;
+   if ! video_is_liked "$play_now"; then
+   echo "$channel_id"" ""$channel_name"" ""$play_now"" ""$TITLE">>$HOME/.cache/keroro-search/history/liked.txt;
    notify $NOTIFICATION_DURATION "$SHARE_DIR"/freetube.png "❤️ Video added to Liked Videos.";
    else notify $NOTIFICATION_DURATION "$SHARE_DIR"/freetube.png "❤️ Video already added to Liked Videos.";
    fi;
@@ -1974,7 +2044,7 @@ if command -v kitty >/dev/null 2>&1; then
 else
     kitty_version=0
 fi
-export -f draw_preview print_centered_preview_text thumbnail_is_image draw_uber clear_image start_ueberzug finalise clean_upp draw_upp
+export -f wait_for_thumbnail draw_preview print_centered_preview_text thumbnail_is_image draw_uber clear_image start_ueberzug finalise clean_upp draw_upp
 load_config
 export IMAGE_SUPPORT UEBERZUG_FIFO_KERORO_SEARCH SOCKET Green Yellow Red Magenta Cyan bold normal SHARE_DIR kitty_version
 db=""
@@ -2579,13 +2649,9 @@ do fzf_output=$({ print_menu_banner; echo -e " ${Red}${ICON_FEED}${normal}  ${Ye
      clear; # Clean up screen before showing main menu again
   ;;
   "h") clear;
-     TITLE="$(echo -e "${Cyan}${ICON_BACK}${Red} Back to Main Menu${normal}\n$(tac $HOME/.cache/keroro-search/history/watch_history.txt|sed 's/^.*https:\/\/www\.youtube\.com/https:\/\/www\.youtube\.com/g'|cut -d' ' -f2-)"| run_fzf "$ICON_HISTORY Select previous video " || true)";
-     if [[ "$TITLE" == *"${ICON_BACK} Back to Main Menu"* ]]||[[ -z "$TITLE" ]];
-     then empty_query;
-     else  HISTORY_TITLE="$(echo "$TITLE"|sed 's/[][}{*\]//g')";
-      channel_id="$(sed 's/[][}{*\]//g' $HOME/.cache/keroro-search/history/watch_history.txt|grep "$HISTORY_TITLE" |head -1|awk '{print $1}')";
-      channel_name="$(sed 's/[][}{*\]//g' $HOME/.cache/keroro-search/history/watch_history.txt|grep "$HISTORY_TITLE"|head -1|sed 's/https:\/\/www\.youtube\.com.*$//'|cut -d' ' -f2-)";
-      play_now="$(sed 's/[][}{*\]//g' $HOME/.cache/keroro-search/history/watch_history.txt|grep "$HISTORY_TITLE"|head -1|sed 's/^.*https:\/\/www\.youtube\.com/https:\/\/www\.youtube\.com/g'|awk '{print $1}')";
+     if ! select_saved_video "$HOME/.cache/keroro-search/history/watch_history.txt" "$ICON_HISTORY Select previous video " "Main Menu"; then
+      empty_query
+     else
       notification_img="$HOME/.cache/keroro-search/jpg/img-"${play_now##*=}".jpg";
       select_action;
      fi;
@@ -2616,13 +2682,9 @@ do fzf_output=$({ print_menu_banner; echo -e " ${Red}${ICON_FEED}${normal}  ${Ye
      clear;
   ;;
   "l") clear;
-     TITLE="$(echo -e "${Cyan}${ICON_BACK}${Red} Back to Main Menu${normal}\n$(tac $HOME/.cache/keroro-search/history/liked.txt|sed 's/^.*https:\/\/www\.youtube\.com/https:\/\/www\.youtube\.com/g'|cut -d' ' -f2-)"| run_fzf "❤️ Select liked video " || true)";
-     if [[ "$TITLE" == *"${ICON_BACK} Back to Main Menu"* ]]||[[ -z "$TITLE" ]];
-     then empty_query;
-     else TITLE=${TITLE//\*/\\*};
-     channel_id="$(grep -F "$TITLE" $HOME/.cache/keroro-search/history/liked.txt|head -1|awk '{print $1}')";
-     channel_name="$(grep -F "$TITLE" $HOME/.cache/keroro-search/history/liked.txt|head -1|sed 's/https:\/\/www\.youtube\.com.*$//'|cut -d' ' -f2-)";
-     play_now="$(grep -F "$TITLE" $HOME/.cache/keroro-search/history/liked.txt|head -1|sed 's/^.*https:\/\/www\.youtube\.com/https:\/\/www\.youtube\.com/g'|awk '{print $1}')";
+     if ! select_saved_video "$HOME/.cache/keroro-search/history/liked.txt" "❤️ Select liked video " "Main Menu"; then
+      empty_query
+     else
       notification_img="$HOME/.cache/keroro-search/jpg/img-"${play_now##*=}".jpg";
       select_action;
      fi;

@@ -33,6 +33,7 @@ For video playback with yt-dlp, Keroro Search prefers VP9, then H.264, and skips
 - `mpv`
 - `jq` 1.6 or newer
 - `curl`
+- `flock` (from `util-linux`) to keep video thumbnail downloads sequential
 - A supported browser, signed in to YouTube. `yt-dlp` reads its cookies.
 
 For YouTube playback with `yt-dlp`, you also need:
