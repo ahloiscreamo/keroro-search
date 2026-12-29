@@ -2610,6 +2610,40 @@ do fzf_output=$({ print_menu_banner; echo -e " ${Red}${ICON_FEED}${normal}  ${Ye
 
               if [[ "$channel_id" == "back_to_menu" ]]; then
                   draw_preview 1 1 $FZF_PREVIEW_COLUMNS $hght "$SHARE_DIR"/abort.png;
+              elif [[ -f "$img_path" && ( "$IMAGE_SUPPORT" == ueberzug || "$IMAGE_SUPPORT" == ueberzugpp ) ]]; then
+                  # Ueberzug can leave small avatars at their native pixel size.
+                  read -r iw ih < <(identify -ping -format "%w %h\n" "${img_path}[0]" 2>/dev/null)
+                  if (( iw <= 0 || ih <= 0 )); then iw=176; ih=176; fi
+                  # Query the terminal geometry, falling back to 10x22 px cells.
+                  read -r cw ch < <(python3 -c "
+import fcntl, struct, termios
+with open(\"/dev/tty\", \"rb\", buffering=0) as tty:
+    rows, cols, width, height = struct.unpack(\"4H\", fcntl.ioctl(tty, termios.TIOCGWINSZ, bytes(8)))
+    if cols and rows and width and height:
+        print(width // cols, height // rows)
+" 2>/dev/null)
+                  if (( cw <= 0 || ch <= 0 )); then cw=10; ch=22; fi
+                  if (( iw > FZF_PREVIEW_COLUMNS * cw )); then
+                      ih=$((ih * FZF_PREVIEW_COLUMNS * cw / iw))
+                      iw=$((FZF_PREVIEW_COLUMNS * cw))
+                  fi
+                  if (( ih > hght * ch )); then
+                      iw=$((iw * hght * ch / ih))
+                      ih=$((hght * ch))
+                  fi
+                  w=$(((iw + cw - 1) / cw))
+                  h=$(((ih + ch - 1) / ch))
+                  (( w > 0 )) || w=1
+                  (( h > 0 )) || h=1
+                  x=$(( ${FZF_PREVIEW_LEFT:-1} + (FZF_PREVIEW_COLUMNS * cw - iw + cw) / (2 * cw) ))
+                  y=$(( ${FZF_PREVIEW_TOP:-1} + ((hght + 1) * ch - ih + ch) / (2 * ch) ))
+                  if [[ "$IMAGE_SUPPORT" == ueberzugpp ]]; then
+                      # Coordinates already include the pane origin, so skip draw_upp padding.
+                      ueberzugpp cmd -s "$SOCKET" -i fzfpreview -a add \
+                          -x "$x" -y "$y" --max-width "$w" --max-height "$h" -f "$img_path"
+                  else
+                      draw_uber "$x" "$y" "$w" "$h" "$img_path"
+                  fi
               elif [ -f "$img_path" ]; then
                   draw_preview 1 1 $FZF_PREVIEW_COLUMNS $hght "$img_path";
               else
